@@ -22,9 +22,7 @@ public class Ramp implements Mechanism {
         rampRight = hardwareMap.get(Servo.class, "rampright");
         rampLeft  = hardwareMap.get(Servo.class, "rampleft");
 
-        // They face opposite directions, so reverse ONE of them.
-        // That way the same position number moves both the same way physically.
-        // If the ramp fights itself, move this reverse to rampRight instead.
+        rampPos = Double.NaN;
         rampLeft.setDirection(Servo.Direction.REVERSE);
     }
 

@@ -39,7 +39,7 @@ public class Drivetrain implements Mechanism {
         frontRight = hardwareMap.dcMotor.get("fr");
         backRight  = hardwareMap.dcMotor.get("br");
 
-        // Same directions as the simple TurretOp
+        lfl = lbl = lfr = lbr = 2;
         frontLeft.setDirection(DcMotorSimple.Direction.REVERSE);
         backLeft.setDirection(DcMotorSimple.Direction.REVERSE);
     }
@@ -89,11 +89,11 @@ public class Drivetrain implements Mechanism {
     }
 
     public void drive(double forward, double strafe, double turn) {
-        double denom = Math.max(Math.abs(forward) + Math.abs(strafe) + Math.abs(turn), 1.0);
-        double fl = (forward + strafe + turn) / denom;
-        double bl = (forward - strafe + turn) / denom;
-        double fr = (forward - strafe - turn) / denom;
-        double br = (forward + strafe - turn) / denom;
+        double scale = 1.0 / Math.max(Math.abs(forward) + Math.abs(strafe) + Math.abs(turn), 1.0);
+        double fl = (forward + strafe + turn) * scale;
+        double bl = (forward - strafe + turn) * scale;
+        double fr = (forward - strafe - turn) * scale;
+        double br = (forward + strafe - turn) * scale;
 
         if (changed(fl, lfl)) { frontLeft.setPower(fl);  lfl = fl; }
         if (changed(bl, lbl)) { backLeft.setPower(bl);   lbl = bl; }
@@ -101,7 +101,7 @@ public class Drivetrain implements Mechanism {
         if (changed(br, lbr)) { backRight.setPower(br);  lbr = br; }
     }
 
-    // always send a transition to/from zero so the motor never gets stuck at a tiny power
+    // always send a transition to zero so the motor never gets stuck at a tiny power
     private static boolean changed(double now, double last) {
         return Math.abs(now - last) > EPS || (now == 0 && last != 0);
     }

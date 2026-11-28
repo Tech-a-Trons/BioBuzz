@@ -44,9 +44,7 @@ public class hiveTip implements Mechanism {
     // INITIALIZATION
     public void init(HardwareMap hardwareMap) {
 
-        if (limelight != null) {
-            return;
-        }
+        if (limelightOn) return;
 
         if (hardwareMap == null) {
             status = "HardwareMap unavailable";
@@ -54,10 +52,7 @@ public class hiveTip implements Mechanism {
         }
 
         try {
-            limelight = hardwareMap.get(
-                    Limelight3A.class,
-                    "limelight"
-            );
+            limelight = hardwareMap.get(Limelight3A.class, "limelight");
 
             limelight.setPollRateHz(50);
             limelight.pipelineSwitch(PIPELINE);
@@ -66,19 +61,13 @@ public class hiveTip implements Mechanism {
             limelightOn = true;
             status = "Started";
 
-            Telemetry.log(
-                    "hiveTip",
-                    "Limelight started on pipeline 1"
-            );
+            Telemetry.log("hiveTip", "Limelight started on pipeline " + PIPELINE);
 
         } catch (Exception e) {
             limelightOn = false;
             status = "Initialization failed: " + (e.getMessage() != null ? e.getMessage() : e.toString());
 
-            Telemetry.log(
-                    "hiveTip Error",
-                    status
-            );
+            Telemetry.log("hiveTip Error", status);
         }
     }
 
@@ -154,6 +143,7 @@ public class hiveTip implements Mechanism {
                 if (BLUE_FRONT.contains(id) || BLUE_BACK.contains(id)) {
                     blueFront = true;
                 }
+                if (redFront && blueFront) break;
             }
 
             status = "Tag detected";

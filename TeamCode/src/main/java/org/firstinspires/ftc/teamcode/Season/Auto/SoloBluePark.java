@@ -107,19 +107,9 @@ public class SoloBluePark extends NextOpMode {
         return Paths.line(point10, point11).constant(point11);
     }
 
-
-//    public Path path9() {
-//        return Paths.curve(point9Start, point9Control1, point9).linear(point9Start, point9);
-//    }
-//
-//    public Path path10() {
-//        return Paths.line(point9, point10).constant(point10);
-//    }
 //
 //
-//    public Path path12() {
-//        return Paths.curve(point12Start, point12Control1, point12).linear(point12Start, point12);
-//    }
+//
 
     public Path path7() {
         return Paths.line(jig2, point7).constant(point7);
@@ -171,13 +161,7 @@ public class SoloBluePark extends NextOpMode {
                         robot.hoodGate.closeGate(),
                         robot.intakeTransfer.stop()
                 ),
-                //quick(),xx
-//                parallel(
-//                        robot.hoodGate.closeGate(),
-//                        robot.flowerRamp.up()
-//                ),
                 //Call mechanisms here
-                //follow(follower, path2()),
                 follow(follower, path1()),
                 robot.intakeTransfer.feedSlow(),
                 follow(follower, path3().with(Constants.foresightConfig.maxPathSpeed.at(.55))),
@@ -189,64 +173,6 @@ public class SoloBluePark extends NextOpMode {
                 follow(follower, path4()),
                 follow(follower,path10()),
                 follow(follower,path11())
-//                parallel(robot.shooter.setSpinning(true),
-//                        robot.hoodGate.openGate()),
-//                quick(),
-//                robot.intakeTransfer.feed(),
-//                shooter(),
-//                parallel(robot.shooter.setSpinning(false),
-//                        robot.hoodGate.closeGate(),
-//                        robot.intakeTransfer.stop()
-//                ),
-//                follow(follower, path5()),
-//                parallel(
-//                        robot.flowerRamp.down(),
-//                        robot.intakeTransfer.feedSlow()
-//                ),
-//                follow(follower, path6().with(Constants.foresightConfig.maxPathSpeed.at(0.33))),
-//                flowerw(),
-//                follow(follower, jig1().with(Constants.foresightConfig.maxPathSpeed.at(0.33))),
-//                follow(follower, jig2().with(Constants.foresightConfig.maxPathSpeed.at(0.35))),
-//                follow(follower, path7().with(Constants.foresightConfig.maxPathSpeed.at(0.5))),
-//                parallel(robot.intakeTransfer.stop(),
-//                        robot.flowerRamp.up()),
-//                follow(follower,park())
-//                follow(follower, path8()),
-//                follow(follower,path9()),
-//                parallel(robot.shooter.setSpinning(true),
-//                        robot.hoodGate.openGate()),
-//                quick(),
-//                robot.intakeTransfer.feed(),
-//                shooter(),
-//                parallel(robot.shooter.setSpinning(false),
-//                        robot.hoodGate.closeGate(),
-//                        robot.intakeTransfer.stop()
-//                ),
-//                follow(follower,path10()),
-//                follow(follower,path11())
-                //,
-//                follow(follower, path9()),
-//                parallel(
-//                        robot.flowerRamp.down(),
-//                        robot.intakeTransfer.feedSlow()
-//                ),
-//                follow(follower, path10().with(Constants.foresightConfig.maxPathSpeed.at(0.33))),
-//                flowerw(),
-//                follow(follower, jig3().with(Constants.foresightConfig.maxPathSpeed.at(0.33))),
-//                follow(follower, jig4().with(Constants.foresightConfig.maxPathSpeed.at(0.35))),
-//                follow(follower, path11().with(Constants.foresightConfig.maxPathSpeed.at(0.5))),
-//                parallel(robot.intakeTransfer.stop(),
-//                        robot.flowerRamp.up()),
-//                follow(follower, path12()),
-//                parallel(robot.shooter.setSpinning(true),
-//                        robot.hoodGate.openGate()),
-//                quick(),
-//                robot.intakeTransfer.feed(),
-//                shooter(),
-//                parallel(robot.shooter.setSpinning(false),
-//                        robot.hoodGate.closeGate(),
-//                        robot.intakeTransfer.stop()
-//                )
         );
     }
 

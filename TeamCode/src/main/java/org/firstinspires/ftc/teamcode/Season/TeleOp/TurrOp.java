@@ -33,7 +33,6 @@ public abstract class TurrOp extends NextOpMode {
     // driver looks across the field. Press BACK any time to re-zero it to the robot's current facing.
     private static final double DRIVER_FORWARD_RED  = Math.toRadians(270);
     private static final double DRIVER_FORWARD_BLUE = Math.toRadians(270);
-    private static final long READY_HOLD_MS = 120;     // must be ready this long before the buzz
     private static final long GATE_OPEN_DELAY_MS = 250; // same as TurretOp GATE_FEED_DELAY_SEC (0.25 s)
     private static final long TELEMETRY_PERIOD_MS = 100;
 
@@ -47,8 +46,6 @@ public abstract class TurrOp extends NextOpMode {
 
     private boolean initialized = false;   // true once setup() has run (happens during INIT)
     private boolean feedPending = false;
-    private boolean readyState = false;
-    private final ElapsedTime readyTimer = new ElapsedTime();
     private final ElapsedTime feedTimer = new ElapsedTime();
     private final ElapsedTime loopTimer = new ElapsedTime();
     private final ElapsedTime telemetryTimer = new ElapsedTime();
@@ -80,11 +77,9 @@ public abstract class TurrOp extends NextOpMode {
 //        follower.setPose(PoseStorage.pose != null ? PoseStorage.pose : fallback);
 
         robot.init(hardwareMap, follower, alliance);
-//        robot.tip.init(hardwareMap);
+        robot.shooter.setLeds(robot.leds);
 //
 //        // Starting positions: hood up, gate closed, flower ramp up
-//        robot.hoodGate.initPositions();
-//        robot.flowerRamp.up().schedule();
     }
 
     @Override
@@ -106,27 +101,13 @@ public abstract class TurrOp extends NextOpMode {
         robot.drive.setHeadingSource(() -> follower.pose().heading());
         robot.drive.setForwardHeading("BLUE".equals(alliance) ? DRIVER_FORWARD_BLUE : DRIVER_FORWARD_RED);
         robot.drive.startDrive(gamepad1);
-        //robot.turret.track().schedule();
-//        robot.flower.f1start();
-//        robot.flower.f2start();
 
        // CommandGamepad gp1 = new CommandGamepad(gamepad1);
 
         // Intake / transfer
-//        gp1.a().onTrue(robot.intakeTransfer.collect());
-//        gp1.a().onTrue(instant(() -> feedPending = false));
-//        gp1.rightBumper().onTrue(robot.intakeTransfer.feedSlow());
-//        gp1.rightBumper().onTrue(robot.hoodGate.closeGate());   // TurretOp sets gate to 0.22 (closed) here
-//        gp1.leftBumper().onTrue(robot.intakeTransfer.stop());
-//        gp1.leftBumper().onTrue(robot.hoodGate.closeGate());
-//        gp1.leftBumper().onTrue(instant(() -> feedPending = false));
-//        gp1.leftBumper().onTrue(robot.flowerRamp.up());
 //        //gp1.x().onTrue(robot.intakeTransfer.transfer());
 //
 //        // Hood / gate presets
-//        gp1.dpadLeft().onTrue(robot.hoodGate.presetUp());
-//        gp1.dpadDown().onTrue(robot.flowerRamp.down());
-//        gp1.dpadDown().onTrue(robot.hoodGate.presetDown());
 //
 //        //Flower Ramp controls
 ////        gp1.dpadLeft().onTrue(robot.flower.f1down());
@@ -135,11 +116,9 @@ public abstract class TurrOp extends NextOpMode {
 ////        gp1.dpadRight().onTrue(robot.flower.f2start());
 //
 //        // Relocalize (same as TurretOp dpad right)
-//        gp1.dpadRight().onTrue(instant(() ->
 //                follower.setPose("BLUE".equals(alliance) ? START_BLUE : START_RED)));
 
         // Shooter mode: fixed RPM <-> distance-based RPM
-        //gp1.x().onTrue(robot.shooter.toggleOdo());
 
         loopTimer.reset();
     }
@@ -152,15 +131,10 @@ public abstract class TurrOp extends NextOpMode {
         lastTrigger = trigger;
 
         if (triggerJustPressed && !feedPending) {
-            //robot.hoodGate.openGate().schedule();   // TurretOp: gate.setPosition(0)
             feedTimer.reset();
             feedPending = true;
         }
 
-//        robot.hoodGate.applyVelocityCompensation(
-//                robot.shooter.isSpinning(),
-//                robot.shooter.getTargetRpm(),
-//                robot.shooter.getCurrentRpm()
 //        );
 
         if (feedPending && feedTimer.milliseconds() >= GATE_OPEN_DELAY_MS) {
@@ -174,7 +148,6 @@ public abstract class TurrOp extends NextOpMode {
         loopTimer.reset();
 
         follower.update();
-        robot.shooter.setLeds(robot.leds);
 
         // Shooter spins while the right trigger is held
         boolean shooterTrigger = gamepad1.right_trigger_pressed;
@@ -198,7 +171,6 @@ public abstract class TurrOp extends NextOpMode {
             Telemetry.log("Target RPM", String.format("%.1f", robot.shooter.getTargetRpm()));
             Telemetry.log("Current RPM", String.format("%.1f", robot.shooter.getCurrentRpm()));
             Telemetry.log("At speed", String.valueOf(robot.shooter.atSpeed()));
-            Telemetry.log("Ready", String.valueOf(readyState));
             Telemetry.log("Reached speed", String.valueOf(robot.hoodGate.getReachedSpeed()));
             Telemetry.log("Dip %", String.format("%.3f", robot.hoodGate.getDipPct()));
             Telemetry.log("Peak dip %", String.format("%.3f", robot.hoodGate.getPeakDipPct()));

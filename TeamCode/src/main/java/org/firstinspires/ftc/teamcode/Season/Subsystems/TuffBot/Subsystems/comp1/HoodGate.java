@@ -66,18 +66,13 @@ public class HoodGate implements Mechanism {
     public Command openGate()   { return instant(() -> setGate(GATE_OPEN)); }
     public Command closeGate()  { return instant(() -> setGate(GATE_CLOSED)); }
 
-    /**
-     * Moves the hood when the flywheel reading dips below its recent peak (e.g. a ball leaving the flywheel).
-     * The baseline follows the reading up instantly and decays down slowly, so spin-up and a steady offset
-     * from the target cause no movement; only a drop does. targetRpm is only used to check the shooter is on.
-     * Call every loop.
-     */
     /** Start-of-match positions: hood up, gate closed. */
     public void initPositions() {
         activeBaseHood = HOOD_UP;
         setHood(HOOD_UP);
         setGate(GATE_CLOSED);
     }
+    /** Run each loop to adjust the hood when flywheel speed drops. */
     public void applyVelocityCompensation(boolean isSpinning, double targetRpm, double currentRpm) {
         if (hood == null) return;
 

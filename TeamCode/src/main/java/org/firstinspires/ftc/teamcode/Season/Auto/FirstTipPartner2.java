@@ -109,7 +109,6 @@ public class FirstTipPartner2 extends NextOpMode {
     Command shooter() {return waitMs(1000);}
     Command quick() {return waitMs(600);}
 
-
     //Sequentially calls all of the paths
     private Command autoRoutine() {
         return sequential(

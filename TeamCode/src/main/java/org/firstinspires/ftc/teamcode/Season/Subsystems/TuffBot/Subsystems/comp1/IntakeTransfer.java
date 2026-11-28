@@ -16,6 +16,7 @@ public class IntakeTransfer implements Mechanism {
     public void init(HardwareMap hardwareMap) {
         intake   = hardwareMap.dcMotor.get("intake");
         transfer = hardwareMap.dcMotor.get("transfer");
+        lastIntake = lastTransfer = 2;
     }
 
     private void set(double i, double t) {

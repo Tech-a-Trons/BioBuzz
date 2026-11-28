@@ -19,25 +19,15 @@ import dev.nextftc.robot.triggers.CommandGamepad;
 
 public abstract class AllianceTeleop extends NextOpMode {
 
-    // Used only if Auto didn't leave a pose in PoseStorage. Set to where you really place the robot.
-    // Heading is radians; blue is the mirror of red (x -> 141.5 - x, heading -> pi - heading).
-    private static final Pose FALLBACK_RED  = new Pose(55, 8, Math.toRadians(90));
-    private static final Pose FALLBACK_BLUE = new Pose(141.5 -   70.75, 70.75, Math.PI - Math.toRadians(270));
+    private static final Pose FALLBACK_BLUE = new Pose(70.75, 70.75, Math.toRadians(-90));
 
-    // Relocalization pose for dpad right (START_POSE from TurretOp, which was set up for BLUE).
-    // Red is the mirror of blue.
     private static final Pose START_BLUE = new Pose(70.75, 8.6, Math.toRadians(270));
     private static final Pose START_RED  = new Pose(55, 8, Math.toRadians(90));
 
-    // Robot heading (radians) that is "forward" for the driver at the start. Set this to the direction the
-    // driver looks across the field. Press BACK any time to re-zero it to the robot's current facing.
-    private static final double DRIVER_FORWARD_RED  = Math.toRadians(270);
-    private static final double DRIVER_FORWARD_BLUE = Math.toRadians(270);
-    private static final long READY_HOLD_MS = 120;     // must be ready this long before the buzz
+    private static final double DRIVER_FORWARD = Math.toRadians(270);
     private static final long GATE_OPEN_DELAY_MS = 250; // same as TurretOp GATE_FEED_DELAY_SEC (0.25 s)
     private static final long TELEMETRY_PERIOD_MS = 100;
 
-    // Set false if NextFTC already clears the hub bulk cache for you
     private static final boolean MANUAL_BULK_CACHING = true;
 
     private final ProtoBot robot;
@@ -46,15 +36,12 @@ public abstract class AllianceTeleop extends NextOpMode {
     private List<LynxModule> hubs;
 
     private boolean initialized = false;   // true once setup() has run (happens during INIT)
+    private boolean lastTrigger;
+    private boolean lastShooterTrigger;
     private boolean feedPending = false;
-    private boolean readyState = false;
-    private final ElapsedTime readyTimer = new ElapsedTime();
     private final ElapsedTime feedTimer = new ElapsedTime();
     private final ElapsedTime loopTimer = new ElapsedTime();
     private final ElapsedTime telemetryTimer = new ElapsedTime();
-    boolean lastTrigger = false;
-    boolean lastShooterTrigger = false;
-    int x = 0;
 
     protected AllianceTeleop(ProtoBot robot, String alliance) {
         super(robot);
@@ -68,7 +55,6 @@ public abstract class AllianceTeleop extends NextOpMode {
      */
     private void setup() {
         if (initialized) return;
-        initialized = true;
 
         if (MANUAL_BULK_CACHING) {
             hubs = hardwareMap.getAll(LynxModule.class);
@@ -76,15 +62,15 @@ public abstract class AllianceTeleop extends NextOpMode {
         }
 
         follower = Constants.create(hardwareMap);
-        Pose fallback = "BLUE".equals(alliance) ? FALLBACK_BLUE : FALLBACK_RED;
+        Pose fallback = "BLUE".equals(alliance) ? FALLBACK_BLUE : START_RED;
         follower.setPose(PoseStorage.pose != null ? PoseStorage.pose : fallback);
 
         robot.init(hardwareMap, follower, alliance);
-        robot.tip.init(hardwareMap);
+        robot.shooter.setLeds(robot.leds);
 
-        // Starting positions: hood up, gate closed, flower ramp up
         robot.hoodGate.initPositions();
         robot.flowerRamp.up().schedule();
+        initialized = true;
     }
 
     @Override
@@ -102,17 +88,12 @@ public abstract class AllianceTeleop extends NextOpMode {
 
         setup();   // no-op if INIT already ran it
 
-        // Continuous commands
         robot.drive.setHeadingSource(() -> follower.pose().heading());
-        robot.drive.setForwardHeading("BLUE".equals(alliance) ? DRIVER_FORWARD_BLUE : DRIVER_FORWARD_RED);
+        robot.drive.setForwardHeading(DRIVER_FORWARD);
         robot.drive.startDrive(gamepad1);
-        //robot.turret.track().schedule();
-//        robot.flower.f1start();
-//        robot.flower.f2start();
 
         CommandGamepad gp1 = new CommandGamepad(gamepad1);
 
-        // Intake / transfer
         gp1.a().onTrue(robot.intakeTransfer.collect());
         gp1.a().onTrue(instant(() -> feedPending = false));
         gp1.rightBumper().onTrue(robot.intakeTransfer.feedSlow());
@@ -121,32 +102,19 @@ public abstract class AllianceTeleop extends NextOpMode {
         gp1.leftBumper().onTrue(robot.hoodGate.closeGate());
         gp1.leftBumper().onTrue(instant(() -> feedPending = false));
         gp1.leftBumper().onTrue(robot.flowerRamp.up());
-        //gp1.x().onTrue(robot.intakeTransfer.transfer());
 
-        // Hood / gate presets
         gp1.dpadLeft().onTrue(robot.hoodGate.presetUp());
         gp1.dpadDown().onTrue(robot.flowerRamp.down());
         gp1.dpadDown().onTrue(robot.hoodGate.presetDown());
 
-        //Flower Ramp controls
-//        gp1.dpadLeft().onTrue(robot.flower.f1down());
-//        gp1.dpadLeft().onTrue(robot.flower.f2down());
-//        gp1.dpadRight().onTrue(robot.flower.f1start());
-//        gp1.dpadRight().onTrue(robot.flower.f2start());
-
-        // Relocalize (same as TurretOp dpad right)
         gp1.dpadRight().onTrue(instant(() ->
                 follower.setPose("BLUE".equals(alliance) ? START_BLUE : START_RED)));
-
-        // Shooter mode: fixed RPM <-> distance-based RPM
-        //gp1.x().onTrue(robot.shooter.toggleOdo());
 
         loopTimer.reset();
     }
 
     @Override
     public void periodic() {
-        // Left trigger: open gate, wait, then feed (non-blocking, same as TurretOp)
         boolean trigger = gamepad1.left_trigger_pressed;
         boolean triggerJustPressed = trigger && !lastTrigger;   // rising edge only
         lastTrigger = trigger;
@@ -156,12 +124,6 @@ public abstract class AllianceTeleop extends NextOpMode {
             feedTimer.reset();
             feedPending = true;
         }
-
-//        robot.hoodGate.applyVelocityCompensation(
-//                robot.shooter.isSpinning(),
-//                robot.shooter.getTargetRpm(),
-//                robot.shooter.getCurrentRpm()
-//        );
 
         if (feedPending && feedTimer.milliseconds() >= GATE_OPEN_DELAY_MS) {
             robot.intakeTransfer.feed().schedule(); // TurretOp: transfer -1, intake 1
@@ -174,16 +136,12 @@ public abstract class AllianceTeleop extends NextOpMode {
         loopTimer.reset();
 
         follower.update();
-        robot.shooter.setLeds(robot.leds);
 
-        // Shooter spins while the right trigger is held
         boolean shooterTrigger = gamepad1.right_trigger_pressed;
         if (shooterTrigger != lastShooterTrigger) {          // only on press / release
             robot.shooter.setSpinning(shooterTrigger).schedule();
             lastShooterTrigger = shooterTrigger;
         }
-
-        // Ready-to-shoot feedback: shooter at speed AND turret on target -> short buzz + green light
 
         if (telemetryTimer.milliseconds() >= TELEMETRY_PERIOD_MS) {
             telemetryTimer.reset();
@@ -198,11 +156,9 @@ public abstract class AllianceTeleop extends NextOpMode {
             Telemetry.log("Target RPM", String.format("%.1f", robot.shooter.getTargetRpm()));
             Telemetry.log("Current RPM", String.format("%.1f", robot.shooter.getCurrentRpm()));
             Telemetry.log("At speed", String.valueOf(robot.shooter.atSpeed()));
-            Telemetry.log("Ready", String.valueOf(readyState));
             Telemetry.log("Reached speed", String.valueOf(robot.hoodGate.getReachedSpeed()));
             Telemetry.log("Dip %", String.format("%.3f", robot.hoodGate.getDipPct()));
             Telemetry.log("Peak dip %", String.format("%.3f", robot.hoodGate.getPeakDipPct()));
-            //Telemetry.log("Battery V", String.format("%.3f", robot.shooter.getVoltage()));
         }
     }
 
