@@ -27,7 +27,6 @@ public abstract class AllianceTeleop extends NextOpMode {
     private static final double DRIVER_FORWARD = Math.toRadians(270);
     private static final long GATE_OPEN_DELAY_MS = 250; // same as TurretOp GATE_FEED_DELAY_SEC (0.25 s)
     private static final long TELEMETRY_PERIOD_MS = 100;
-
     private static final boolean MANUAL_BULK_CACHING = true;
 
     private final ProtoBot robot;
