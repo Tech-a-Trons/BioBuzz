@@ -13,20 +13,20 @@ import dev.nextftc.robot.Mechanism;
 
 /** Hood + gate servos with velocity loss compensation. */
 public class HoodGate implements Mechanism {
-    private static final double GATE_OPEN   = 0;
+    private static final double GATE_OPEN   = 0.0;
     private static final double GATE_CLOSED = 0.25;
 
-    private static final double HOOD_UP   = 0.45;   // dpad left
+    private static final double HOOD_UP   = 0.45;   // dpad left / up
     private static final double HOOD_DOWN = 0.25;   // dpad down
 
     // ---- velocity compensation tuning ----
     // Works on the ratio of the RPM reading to itself, so it does not depend on the reading's units.
-    private static final double HOOD_COMP_GAIN  = 4.438;   // servo units per 100% dip below the recent peak
-    private static final double HOOD_COMP_MAX   = 0.1;     // max shift from the base position
-    private static final double FAST_TAU        = 0.03;    // seconds, light smoothing of the RPM reading
-    private static final double SLOW_TAU        = 0.6;     // seconds, how fast the baseline decays after a dip
-    private static final double SPINUP_HOLD_SEC = 0.6;     // hold the base hood this long after the shooter starts
-    private static final double MIN_READING     = 1.0;     // ignore readings below this (in the reading's own units)
+    private static final double HOOD_COMP_GAIN  = 2.0;    // servo adjustment gain per 100% dip below baseline
+    private static final double HOOD_COMP_MAX   = 0.12;   // max shift from base position (keeps servo within physical linkage limits)
+    private static final double FAST_TAU        = 0.03;   // seconds, light smoothing of the RPM reading
+    private static final double SLOW_TAU        = 0.6;    // seconds, how fast the baseline decays after a dip
+    private static final double SPINUP_HOLD_SEC = 0.8;    // hold the base hood this long during initial flywheel spin-up
+    private static final double MIN_READING     = 1.0;    // ignore readings below this
 
     private static final double DEG_PER_SEC_PER_RPM = 6.0;
     private static final double VELOCITY_SCALE = 1.0;
@@ -34,6 +34,7 @@ public class HoodGate implements Mechanism {
 
     private Servo hood, gate;
     private DcMotorEx flywheelMotor;
+    private FlywheelShooter shooter;
     private double hoodPos = Double.NaN, gatePos = Double.NaN;
     private double activeBaseHood = HOOD_UP;
     private double lastComp = 0.0;
@@ -48,9 +49,13 @@ public class HoodGate implements Mechanism {
     private double lastDipPct = 0, peakDipPct = 0;
 
     public void init(HardwareMap hardwareMap) {
+        init(hardwareMap, null);
+    }
+
+    public void init(HardwareMap hardwareMap, FlywheelShooter shooter) {
+        this.shooter = shooter;
         hood = hardwareMap.get(Servo.class, "hood");
         gate = hardwareMap.get(Servo.class, "gate");
-        // Match FlywheelShooter: "outtakeleft" is the commanded motor and encoder source.
         flywheelMotor = hardwareMap.get(DcMotorEx.class, "outtakeleft");
         compTimer.reset();
         spinTimer.reset();
@@ -63,21 +68,26 @@ public class HoodGate implements Mechanism {
 
         double currentRpm = Math.abs(flywheelMotor.getVelocity(AngleUnit.DEGREES) * VELOCITY_SCALE)
                 / DEG_PER_SEC_PER_RPM;
-        boolean isSpinning = Math.abs(flywheelMotor.getPower()) > SPINNING_POWER_THRESHOLD;
-        applyVelocityCompensation(isSpinning, 0, currentRpm);
+        boolean isSpinning = (shooter != null && shooter.isSpinning())
+                || Math.abs(flywheelMotor.getPower()) > SPINNING_POWER_THRESHOLD
+                || currentRpm > 10.0;
+        double targetRpm = (shooter != null && shooter.isSpinning()) ? shooter.getTargetRpm() : 0;
+        applyVelocityCompensation(isSpinning, targetRpm, currentRpm);
     }
 
     private void setHood(double p) {
-        double rounded = Math.round(p * 1000.0) / 1000.0;
-        if (Double.isNaN(hoodPos) || Math.abs(rounded - hoodPos) >= 0.003) {
+        if (hood == null) return;
+        double rounded = Range.clip(Math.round(p * 1000.0) / 1000.0, 0.0, 1.0);
+        if (Double.isNaN(hoodPos) || Math.abs(rounded - hoodPos) >= 0.001) {
             hood.setPosition(rounded);
             hoodPos = rounded;
         }
     }
 
     private void setGate(double p) {
-        double rounded = Math.round(p * 1000.0) / 1000.0;
-        if (Double.isNaN(gatePos) || Math.abs(rounded - gatePos) >= 0.003) {
+        if (gate == null) return;
+        double rounded = Range.clip(Math.round(p * 1000.0) / 1000.0, 0.0, 1.0);
+        if (Double.isNaN(gatePos) || Math.abs(rounded - gatePos) >= 0.001) {
             gate.setPosition(rounded);
             gatePos = rounded;
         }
@@ -87,6 +97,13 @@ public class HoodGate implements Mechanism {
     public Command presetDown() { return instant(() -> { activeBaseHood = HOOD_DOWN; setGate(GATE_CLOSED); setHood(HOOD_DOWN); }); }
     public Command openGate()   { return instant(() -> setGate(GATE_OPEN)); }
     public Command closeGate()  { return instant(() -> setGate(GATE_CLOSED)); }
+    public Command toggleGate() { return instant(() -> setGate(Math.abs((Double.isNaN(gatePos) ? GATE_CLOSED : gatePos) - GATE_OPEN) < 0.05 ? GATE_CLOSED : GATE_OPEN)); }
+    public Command adjustHood(double delta) {
+        return instant(() -> {
+            activeBaseHood = Range.clip(activeBaseHood + delta, HOOD_DOWN, HOOD_UP);
+            setHood(activeBaseHood);
+        });
+    }
 
     /** Start-of-match positions: hood up, gate closed. */
     public void initPositions() {
@@ -115,16 +132,15 @@ public class HoodGate implements Mechanism {
         }
 
         if (!wasSpinning) {
-            // Start the hold exactly when FlywheelShooter first commands the motor on.
             spinTimer.reset();
             wasSpinning = true;
         }
 
-        // Spin-up: follow the reading and hold the base position
+        // Spin-up: hold base position while flywheel reaches speed
         if (spinTimer.seconds() < SPINUP_HOLD_SEC || currentRpm < MIN_READING) {
             active = false;
             fastRpm = currentRpm;
-            baselineRpm = (targetRpm > MIN_READING) ? targetRpm : currentRpm;
+            baselineRpm = currentRpm;
             lastDipPct = 0;
             lastComp = 0.0;
             setHood(activeBaseHood);
@@ -134,26 +150,20 @@ public class HoodGate implements Mechanism {
         if (!active) {
             active = true;
             fastRpm = currentRpm;
-            baselineRpm = (targetRpm > MIN_READING) ? targetRpm : currentRpm;
+            baselineRpm = currentRpm;
         }
 
         double aFast = 1.0 - Math.exp(-dt / FAST_TAU);
         double aSlow = 1.0 - Math.exp(-dt / SLOW_TAU);
         fastRpm += aFast * (currentRpm - fastRpm);
 
-        double refRpm = (targetRpm > MIN_READING) ? Math.max(baselineRpm, targetRpm) : baselineRpm;
-
-        if (fastRpm > refRpm) {
-            // Track speed increases immediately so compensation is relative to the
-            // flywheel's latest speed, including when the shooter target changes.
+        if (fastRpm > baselineRpm) {
             baselineRpm = fastRpm;
         } else if (fastRpm >= baselineRpm * 0.98) {
-            // Only lower the reference after the flywheel has recovered close to it.
-            // This prevents a shot-induced dip from erasing its own compensation.
             baselineRpm += aSlow * (fastRpm - baselineRpm);
         }
 
-        double effectiveBaseline = Math.max(baselineRpm, (targetRpm > MIN_READING ? targetRpm : 0));
+        double effectiveBaseline = Math.max(baselineRpm, (targetRpm > MIN_READING ? targetRpm * 0.9 : MIN_READING));
 
         // How far the reading sits below its baseline, as a fraction of that baseline
         double dipPct = (effectiveBaseline - fastRpm) / Math.max(effectiveBaseline, MIN_READING);
@@ -162,7 +172,15 @@ public class HoodGate implements Mechanism {
         peakDipPct = Math.max(peakDipPct, dipPct);
 
         double comp = Range.clip(dipPct * HOOD_COMP_GAIN, 0.0, HOOD_COMP_MAX);
-        setHood(Range.clip(activeBaseHood + comp, 0.05, 0.95));
+
+        // Ensure target hood position stays strictly within physical mechanical limits [HOOD_DOWN, HOOD_UP] (0.25 to 0.45)
+        double targetPos;
+        if (activeBaseHood >= HOOD_UP) {
+            targetPos = Range.clip(activeBaseHood - comp, HOOD_DOWN, HOOD_UP);
+        } else {
+            targetPos = Range.clip(activeBaseHood + comp, HOOD_DOWN, HOOD_UP);
+        }
+        setHood(targetPos);
         lastComp = comp;
     }
 

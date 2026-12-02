@@ -35,8 +35,8 @@ public class ProtoBot implements NextRobot {
         goal.setAlliance(alliance);
         drive.init(hardwareMap);
         intakeTransfer.init(hardwareMap);
-        hoodGate.init(hardwareMap);
         shooter.init(hardwareMap, follower, goal);
+        hoodGate.init(hardwareMap, shooter);
 
         leds.init(hardwareMap, shooter);
         flowerRamp.init(hardwareMap);
