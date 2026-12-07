@@ -14,23 +14,23 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 @TeleOp(name = "ProtoBotCode")
 public class MecanumTeleOp extends LinearOpMode {
 
-    // ---- Shooter PID constants (tune these) ----
-    // kS and kV were guessed from readings off the old (bad) encoder - re-measure them
-    // with ShooterDiagnostic: kS = power where it just starts moving, kV = extra power per RPM
-//    private static final double kS = 0.12;     // power to overcome friction
-//    private static final double kV = 0.001;   // power per RPM
-//    private static final double kP = 0.027;    // error is in deg/s
-//    private static final double kI = 0.0;      // start at 0, add only if it settles below target
-//    private static final double kD = 0.03;      // start at 0, add only if it oscillates
-//
-//    private static final double TARGET_RPM = 27;
-//    private static final double DEG_PER_SEC_PER_RPM = 6.0; // RPM x 6 = deg/s
-//    private static final double MAX_INTEGRAL = 0.3;        // anti-windup limit (in power units)
-//
-//    // Shooter direction is handled here instead of setDirection().
-//    // The PID runs on positive numbers; this sign only reverses the final motor power.
-//    // -1 = spin the motor in the "reverse" direction. If the wheel spins the wrong way, change to 1.
-//    private static final double SHOOTER_SIGN = -1;
+//     ---- Shooter PID constants (tune these) ----
+//     kS and kV were guessed from readings off the old (bad) encoder - re-measure them
+//     with ShooterDiagnostic: kS = power where it just starts moving, kV = extra power per RPM
+private static final double kS = 0.1;
+    private static final double kV = 0.000027;
+    private static final double kP = 0.00007;
+    private static final double kI = 0.0000;
+    private static final double kD = 0.0;    // start at 0, add only if it oscillates
+
+    private static final double TARGET_RPM = 1010;
+    private static final double DEG_PER_SEC_PER_RPM = 6.0; // RPM x 6 = deg/s
+    private static final double MAX_INTEGRAL = 0.3;        // anti-windup limit (in power units)
+
+    // Shooter direction is handled here instead of setDirection().
+    // The PID runs on positive numbers; this sign only reverses the final motor power.
+    // -1 = spin the motor in the "reverse" direction. If the wheel spins the wrong way, change to 1.
+    private static final double SHOOTER_SIGN = -1;
 ////    PranTurret turret = new PranTurret();
 ////    Follower follower;
 
