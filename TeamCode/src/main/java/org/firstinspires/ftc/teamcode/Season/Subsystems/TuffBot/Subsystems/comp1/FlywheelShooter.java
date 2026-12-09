@@ -26,7 +26,7 @@ public class FlywheelShooter implements Mechanism {
     // ---- tuned constants (units in deg/sec) ----
     private static final double kS = 0.1;
     private static final double kV = 0.000027;
-    private static final double kP = 0.00007;
+    private static final double kP = 0.000089;
 
     // Goal positions, field coords (inches), (144,144) = top-right
     private static final double[][] GOALS = {
@@ -41,9 +41,9 @@ public class FlywheelShooter implements Mechanism {
     private static final double RPM_PER_INCH = 2.66667;
     private static final double RPM_AT_ZERO = 871.49; 
     private static final double MIN_RPM = 950;   // placeholder - set to your safe limits
-    private static final double MAX_RPM = 1250;
+    private static final double MAX_RPM = 1300;
 
-    private static final double DEFAULT_RPM = 1010;
+    private static final double DEFAULT_RPM = 1135;
     private static final double DEG_PER_SEC_PER_RPM = 6.0;
 
     // TEMP TEST: false = ignore distance, use fixed DEFAULT_RPM (1010) + voltage compensation only.
@@ -159,7 +159,7 @@ public class FlywheelShooter implements Mechanism {
         targetRpm = Range.clip(rpm, ABS_MIN_RPM, ABS_MAX_RPM);
 
         double targetDegPerSec = targetRpm * DEG_PER_SEC_PER_RPM;
-        double error = targetDegPerSec - currentDegPerSec;
+        double error = targetDegPerSec  - currentDegPerSec;
         power = Range.clip(kS + kV * targetDegPerSec + kP * error, 0, 1);
         write(power);
     }

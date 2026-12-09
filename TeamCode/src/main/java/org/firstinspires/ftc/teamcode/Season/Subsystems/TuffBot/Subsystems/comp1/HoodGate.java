@@ -16,8 +16,8 @@ public class HoodGate implements Mechanism {
     private static final double GATE_OPEN   = 0.0;
     private static final double GATE_CLOSED = 0.25;
 
-    private static final double HOOD_UP   = 0.45;   // dpad left / up
-    private static final double HOOD_DOWN = 0.25;   // dpad down
+    private static final double HOOD_UP   = 0.17;   // dpad left / up
+    private static final double HOOD_DOWN = 0.37;   // dpad down
 
     // ---- velocity compensation tuning ----
     // Works on the ratio of the RPM reading to itself, so it does not depend on the reading's units.
