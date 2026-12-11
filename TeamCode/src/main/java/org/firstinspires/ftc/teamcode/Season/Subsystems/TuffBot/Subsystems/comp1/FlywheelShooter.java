@@ -40,10 +40,10 @@ public class FlywheelShooter implements Mechanism {
     // rpm = RPM_PER_INCH * distanceToGoal + RPM_AT_ZERO (fit from 1010 @ 51.95", 970 @ 36.94")
     private static final double RPM_PER_INCH = 2.66667;
     private static final double RPM_AT_ZERO = 871.49; 
-    private static final double MIN_RPM = 950;   // placeholder - set to your safe limits
-    private static final double MAX_RPM = 1300;
+    private static final double MIN_RPM = 800;   // placeholder - set to your safe limits
+    private static final double MAX_RPM = 1150;
 
-    private static final double DEFAULT_RPM = 1135;
+    private static final double DEFAULT_RPM = 1050;
     private static final double DEG_PER_SEC_PER_RPM = 6.0;
 
     // TEMP TEST: false = ignore distance, use fixed DEFAULT_RPM (1010) + voltage compensation only.
@@ -53,12 +53,12 @@ public class FlywheelShooter implements Mechanism {
     // ---- battery voltage compensation ----
     // The distance fit above is "perfect" at REF_VOLTAGE. Every +0.02 V lowers RPM by 10.
     private static final double REF_VOLTAGE = 12.6;
-    private static final double RPM_PER_VOLT = -24;        // -10 RPM / 0.02 V
+    private static final double RPM_PER_VOLT = -30;        // -10 RPM / 0.02 V
     private static final double VOLTAGE_READ_PERIOD = 1; // seconds between sensor reads
     // Final clamp after voltage compensation (wider than MIN/MAX_RPM so compensation isn't
     // cancelled at the edges of the distance range). Adjust to your safe limits.
-    private static final double ABS_MIN_RPM = 950;
-    private static final double ABS_MAX_RPM = 1250;
+    private static final double ABS_MIN_RPM = 850;
+    private static final double ABS_MAX_RPM = 1150;
 
     // Multiplies the encoder's deg/sec reading so it matches the real flywheel speed.
     // Calibrate: set kP = 0, hold the trigger until it settles, read Current RPM,
@@ -156,7 +156,7 @@ public class FlywheelShooter implements Mechanism {
             rpm += distanceRpm - DEFAULT_RPM;
         }
 
-        targetRpm = Range.clip(rpm, ABS_MIN_RPM, ABS_MAX_RPM);
+        targetRpm = Range.clip(rpm, ABS_MIN_RPM, ABS_MAX_RPM) - 120;
 
         double targetDegPerSec = targetRpm * DEG_PER_SEC_PER_RPM;
         double error = targetDegPerSec  - currentDegPerSec;
