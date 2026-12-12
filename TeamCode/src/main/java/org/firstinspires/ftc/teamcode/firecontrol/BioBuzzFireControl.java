@@ -1,0 +1,217 @@
+/*
+ * BioBuzzFireControl.java - FTC adaptation & bridge of frc-fire-control solver for BioBuzz.
+ *
+ * MIT License, Copyright (c) 2026 FRC Team 5962 perSEVERE / FTC BioBuzz.
+ * See LICENSE in this folder.
+ */
+package org.firstinspires.ftc.teamcode.firecontrol;
+
+import com.pedropathing.math.Pose;
+
+/**
+ * Solves a BioBuzz shot using Pedro pose samples and a calibrated shot table or ShotCalculator.
+ *
+ * <p>Pedro coordinates and launcher offsets are in <b>inches</b> (0..141.5 field span);
+ * angles are in <b>radians</b>. Call calculate once per loop after updating the Follower.
+ */
+public final class BioBuzzFireControl {
+
+    // Tuned BioBuzz Goal positions in Pedro field coordinates (inches)
+    public static final Translation2d RED_GOAL_UPPER  = new Translation2d(57.65, 86.69);
+    public static final Translation2d RED_GOAL_LOWER  = new Translation2d(57.26, 59.94);
+    public static final Translation2d BLUE_GOAL_UPPER = new Translation2d(83.53, 83.10);
+    public static final Translation2d BLUE_GOAL_LOWER = new Translation2d(83.62, 52.67);
+
+    public static final double MID_FIELD_Y = 70.75; // inches
+
+    private static final double VELOCITY_FILTER = 0.4;
+    private static final double MAX_SAMPLE_DT_SECONDS = 0.1;
+    private static final double MAX_CALIBRATED_SPEED_IN_PER_SEC = 120.0;
+    private static final int MAX_SOLVE_ITERATIONS = 5;
+    private static final double DISTANCE_CONVERGENCE_INCHES = 0.05;
+
+    public static final class Solution {
+        private static final Solution INVALID = new Solution(false, 0, 0, 0, 0, 0);
+
+        private final boolean valid;
+        private final double rpm;
+        private final double hoodPosition;
+        private final double fieldHeadingRadians;
+        private final double timeOfFlightSeconds;
+        private final double launcherDistanceInches;
+
+        private Solution(boolean valid, double rpm, double hoodPosition,
+                         double fieldHeadingRadians, double timeOfFlightSeconds,
+                         double launcherDistanceInches) {
+            this.valid = valid;
+            this.rpm = rpm;
+            this.hoodPosition = hoodPosition;
+            this.fieldHeadingRadians = fieldHeadingRadians;
+            this.timeOfFlightSeconds = timeOfFlightSeconds;
+            this.launcherDistanceInches = launcherDistanceInches;
+        }
+
+        public boolean isValid() { return valid; }
+        public double rpm() { return rpm; }
+        public double hoodPosition() { return hoodPosition; }
+        public double fieldHeadingRadians() { return fieldHeadingRadians; }
+        public double timeOfFlightSeconds() { return timeOfFlightSeconds; }
+        public double launcherDistanceInches() { return launcherDistanceInches; }
+    }
+
+    private final ShotTable shotTable;
+    private final ShotCalculator shotCalculator;
+    private boolean havePreviousPose;
+    private double previousX, previousY, previousHeading;
+    private double velocityX, velocityY, angularVelocity;
+
+    public BioBuzzFireControl(ShotTable shotTable) {
+        if (shotTable == null) throw new IllegalArgumentException("shotTable cannot be null");
+        this.shotTable = shotTable;
+        this.shotCalculator = new ShotCalculator();
+    }
+
+    public BioBuzzFireControl(ShotCalculator shotCalculator) {
+        if (shotCalculator == null) throw new IllegalArgumentException("shotCalculator cannot be null");
+        this.shotTable = new ShotTable();
+        this.shotCalculator = shotCalculator;
+    }
+
+    public BioBuzzFireControl() {
+        this.shotTable = new ShotTable();
+        this.shotCalculator = new ShotCalculator();
+        this.shotCalculator.loadShotLUT(ShotLUT.createBioBuzzDefaultTable());
+    }
+
+    public ShotTable getShotTable() {
+        return shotTable;
+    }
+
+    public ShotCalculator getShotCalculator() {
+        return shotCalculator;
+    }
+
+    /**
+     * Gets the active alliance goal location (in inches) based on alliance color and robot Y coordinate.
+     */
+    public static Translation2d getGoalPosition(boolean isRedAlliance, double robotY) {
+        if (isRedAlliance) {
+            return robotY >= MID_FIELD_Y ? RED_GOAL_UPPER : RED_GOAL_LOWER;
+        } else {
+            return robotY >= MID_FIELD_Y ? BLUE_GOAL_UPPER : BLUE_GOAL_LOWER;
+        }
+    }
+
+    /**
+     * Calculate BioBuzz firing solution using target Translation2d.
+     */
+    public Solution calculate(Pose pose, double dtSeconds, Translation2d goalPosition,
+                              double launcherForwardOffsetInches, double launcherLeftOffsetInches) {
+        if (goalPosition == null) return Solution.INVALID;
+        return calculate(pose, dtSeconds, goalPosition.getX(), goalPosition.getY(),
+                launcherForwardOffsetInches, launcherLeftOffsetInches);
+    }
+
+    /**
+     * Calculate BioBuzz firing solution using explicit goal coordinates.
+     */
+    public Solution calculate(Pose pose, double dtSeconds, double goalXInches, double goalYInches,
+                              double launcherForwardOffsetInches, double launcherLeftOffsetInches) {
+        if (pose == null || !finite(pose.x(), pose.y(), pose.heading(),
+                goalXInches, goalYInches, launcherForwardOffsetInches,
+                launcherLeftOffsetInches)) {
+            resetPoseHistory();
+            return Solution.INVALID;
+        }
+
+        updateVelocity(pose, dtSeconds);
+        if (!havePreviousPose || Math.hypot(velocityX, velocityY) > MAX_CALIBRATED_SPEED_IN_PER_SEC) {
+            return Solution.INVALID;
+        }
+
+        double heading = pose.heading();
+        double cos = Math.cos(heading);
+        double sin = Math.sin(heading);
+        double offsetX = launcherForwardOffsetInches * cos - launcherLeftOffsetInches * sin;
+        double offsetY = launcherForwardOffsetInches * sin + launcherLeftOffsetInches * cos;
+        double launcherX = pose.x() + offsetX;
+        double launcherY = pose.y() + offsetY;
+
+        double launchVelocityX = velocityX - angularVelocity * offsetY;
+        double launchVelocityY = velocityY + angularVelocity * offsetX;
+
+        double aimX = goalXInches;
+        double aimY = goalYInches;
+        double distance = Math.hypot(aimX - launcherX, aimY - launcherY);
+        ShotParameters parameters = shotTable.get(distance);
+        if (parameters == null) {
+            double calcRpm = shotCalculator.getBaseRPM(distance);
+            if (calcRpm <= 0) return Solution.INVALID;
+            parameters = new ShotParameters(calcRpm, shotCalculator.getHoodAngle(distance), shotCalculator.getTimeOfFlight(distance));
+        }
+
+        for (int i = 0; i < MAX_SOLVE_ITERATIONS; i++) {
+            aimX = goalXInches - launchVelocityX * parameters.timeOfFlightSeconds();
+            aimY = goalYInches - launchVelocityY * parameters.timeOfFlightSeconds();
+            double nextDistance = Math.hypot(aimX - launcherX, aimY - launcherY);
+            ShotParameters next = shotTable.get(nextDistance);
+            if (next == null) {
+                double calcRpm = shotCalculator.getBaseRPM(nextDistance);
+                if (calcRpm <= 0) return Solution.INVALID;
+                next = new ShotParameters(calcRpm, shotCalculator.getHoodAngle(nextDistance), shotCalculator.getTimeOfFlight(nextDistance));
+            }
+
+            double distanceChange = Math.abs(nextDistance - distance);
+            distance = nextDistance;
+            parameters = next;
+            if (distanceChange <= DISTANCE_CONVERGENCE_INCHES) break;
+        }
+
+        double fieldHeading = Math.atan2(aimY - launcherY, aimX - launcherX);
+        return new Solution(true, parameters.rpm(), parameters.hoodPosition(),
+                fieldHeading, parameters.timeOfFlightSeconds(), distance);
+    }
+
+    public void resetPoseHistory() {
+        havePreviousPose = false;
+        velocityX = velocityY = angularVelocity = 0;
+    }
+
+    private void updateVelocity(Pose pose, double dtSeconds) {
+        if (!havePreviousPose) {
+            rememberPose(pose);
+            havePreviousPose = true;
+            return;
+        }
+        if (!Double.isFinite(dtSeconds) || dtSeconds <= 0 || dtSeconds > MAX_SAMPLE_DT_SECONDS) {
+            velocityX = velocityY = angularVelocity = 0;
+            rememberPose(pose);
+            return;
+        }
+
+        double measuredVx = (pose.x() - previousX) / dtSeconds;
+        double measuredVy = (pose.y() - previousY) / dtSeconds;
+        double measuredOmega = wrapRadians(pose.heading() - previousHeading) / dtSeconds;
+        velocityX += VELOCITY_FILTER * (measuredVx - velocityX);
+        velocityY += VELOCITY_FILTER * (measuredVy - velocityY);
+        angularVelocity += VELOCITY_FILTER * (measuredOmega - angularVelocity);
+        rememberPose(pose);
+    }
+
+    private void rememberPose(Pose pose) {
+        previousX = pose.x();
+        previousY = pose.y();
+        previousHeading = pose.heading();
+    }
+
+    private static double wrapRadians(double angle) {
+        while (angle > Math.PI) angle -= 2.0 * Math.PI;
+        while (angle < -Math.PI) angle += 2.0 * Math.PI;
+        return angle;
+    }
+
+    private static boolean finite(double... values) {
+        for (double value : values) if (!Double.isFinite(value)) return false;
+        return true;
+    }
+}

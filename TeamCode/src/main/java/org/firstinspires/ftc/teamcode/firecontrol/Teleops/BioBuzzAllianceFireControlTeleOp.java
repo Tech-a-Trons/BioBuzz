@@ -1,0 +1,240 @@
+/*
+ * BioBuzzAllianceFireControlTeleOp.java - Single Controller Alliance TeleOp with BioBuzz Fire Control SOTM
+ *
+ * MIT License, Copyright (c) 2026 FRC Team 5962 perSEVERE / FTC BioBuzz
+ */
+
+package org.firstinspires.ftc.teamcode.firecontrol.Teleops;
+
+import static com.pedropathing.ivy.commands.Commands.instant;
+
+import com.pedropathing.follower.Follower;
+import com.pedropathing.math.Pose;
+import com.qualcomm.hardware.lynx.LynxModule;
+import com.qualcomm.robotcore.util.ElapsedTime;
+
+import org.firstinspires.ftc.teamcode.Season.Auto.pedro.Constants;
+import org.firstinspires.ftc.teamcode.Season.Subsystems.TuffBot.Robot.ProtoBot;
+import org.firstinspires.ftc.teamcode.Season.TeleOp.PoseStorage;
+import org.firstinspires.ftc.teamcode.firecontrol.BioBuzzFireControl;
+import org.firstinspires.ftc.teamcode.firecontrol.BioBuzzGoalSelector;
+import org.firstinspires.ftc.teamcode.firecontrol.ShotCalculator;
+import org.firstinspires.ftc.teamcode.firecontrol.ShotLUT;
+
+import java.util.List;
+import java.util.Locale;
+
+import dev.nextftc.robot.Telemetry;
+import dev.nextftc.robot.opmode.NextOpMode;
+import dev.nextftc.robot.triggers.CommandGamepad;
+
+public abstract class BioBuzzAllianceFireControlTeleOp extends NextOpMode {
+
+    private static final Pose FALLBACK_BLUE = new Pose(70.75, 70.75, Math.toRadians(-90));
+    private static final Pose START_BLUE = new Pose(70.75, 8.6, Math.toRadians(270));
+    private static final Pose START_RED  = new Pose(55, 8, Math.toRadians(90));
+
+    private static final double DRIVER_FORWARD_BLUE = Math.toRadians(270);
+    private static final double DRIVER_FORWARD_RED  = Math.toRadians(270);
+    private static final long GATE_OPEN_DELAY_MS = 250;
+    private static final long TELEMETRY_PERIOD_MS = 100;
+    private static final boolean MANUAL_BULK_CACHING = true;
+
+    // Robot Geometry: Fixed Front-Facing Shooter
+    private static final double LAUNCHER_FORWARD_OFFSET_INCHES = 8.0; // 8 inches forward from center
+    private static final double LAUNCHER_LEFT_OFFSET_INCHES = 0.0;
+
+    private final ProtoBot robot;
+    private final String alliance;
+    private Follower follower;
+    private List<LynxModule> hubs;
+
+    private BioBuzzFireControl fireControl;
+    private BioBuzzGoalSelector goalSelector;
+
+    private boolean initialized = false;
+    private boolean lastTrigger;
+    private boolean lastShooterTrigger;
+    private boolean feedPending = false;
+    private final ElapsedTime feedTimer = new ElapsedTime();
+    private final ElapsedTime loopTimer = new ElapsedTime();
+    private final ElapsedTime telemetryTimer = new ElapsedTime();
+
+    protected BioBuzzAllianceFireControlTeleOp(ProtoBot robot, String alliance) {
+        super(robot);
+        this.robot = robot;
+        this.alliance = alliance;
+    }
+
+    private void setup() {
+        if (initialized) return;
+
+        if (MANUAL_BULK_CACHING) {
+            hubs = hardwareMap.getAll(LynxModule.class);
+            for (LynxModule hub : hubs) hub.setBulkCachingMode(LynxModule.BulkCachingMode.MANUAL);
+        }
+
+        follower = Constants.create(hardwareMap);
+        Pose fallback = "BLUE".equals(alliance) ? FALLBACK_BLUE : START_RED;
+        follower.setPose(PoseStorage.pose != null ? PoseStorage.pose : fallback);
+
+        robot.init(hardwareMap, follower, alliance);
+        robot.shooter.setLeds(robot.leds);
+
+        // Setup Fire Control System with Front-Facing configuration (0.0 rad offset)
+        ShotCalculator.Config config = new ShotCalculator.Config();
+        config.launcherOffsetX = LAUNCHER_FORWARD_OFFSET_INCHES;
+        config.launcherOffsetY = LAUNCHER_LEFT_OFFSET_INCHES;
+        config.shooterAngleOffsetRad = 0.0; // Front-facing launcher (0 rad offset)
+
+        ShotCalculator calculator = new ShotCalculator(config);
+        calculator.loadShotLUT(ShotLUT.createBioBuzzDefaultTable());
+
+        fireControl = new BioBuzzFireControl(calculator);
+        goalSelector = new BioBuzzGoalSelector();
+        goalSelector.setAlliance(alliance);
+
+        robot.hoodGate.initPositions();
+        robot.flowerRamp.up().schedule();
+        initialized = true;
+    }
+
+    @Override
+    public void disabledPeriodic() {
+        super.disabledPeriodic();
+        setup();
+        if (MANUAL_BULK_CACHING && hubs != null) {
+            for (LynxModule hub : hubs) hub.clearBulkCache();
+        }
+        Telemetry.log("Status", "Init - Single Controller FireControl ready (" + alliance + ")");
+    }
+
+    @Override
+    public void start() {
+        Telemetry.log("Status", "Start (" + alliance + ")");
+        setup();
+
+        double driverForward = "BLUE".equals(alliance) ? DRIVER_FORWARD_BLUE : DRIVER_FORWARD_RED;
+        robot.drive.setHeadingSource(() -> follower.pose().heading());
+        robot.drive.setForwardHeading(driverForward);
+        robot.drive.startDrive(gamepad1);
+
+        // Single Driver Controls (Gamepad 1 Only)
+        CommandGamepad gp1 = new CommandGamepad(gamepad1);
+
+        gp1.a().onTrue(robot.intakeTransfer.collect());
+        gp1.a().onTrue(instant(() -> feedPending = false));
+        gp1.x().onTrue(robot.intakeTransfer.transfer());
+        gp1.b().onTrue(robot.intakeTransfer.repel());
+
+        gp1.rightBumper().onTrue(robot.intakeTransfer.feedSlow());
+        gp1.rightBumper().onTrue(robot.hoodGate.closeGate());
+
+        gp1.leftBumper().onTrue(robot.intakeTransfer.stop());
+        gp1.leftBumper().onTrue(robot.hoodGate.closeGate());
+        gp1.leftBumper().onTrue(instant(() -> feedPending = false));
+        gp1.leftBumper().onTrue(robot.flowerRamp.up());
+
+        // D-Pad Up: Presets hood UP and raises flower ramp
+        gp1.dpadUp().onTrue(robot.hoodGate.presetUp());
+        gp1.dpadUp().onTrue(robot.flowerRamp.up());
+
+        // D-Pad Down: Presets hood DOWN and lowers flower ramp
+        gp1.dpadDown().onTrue(robot.hoodGate.presetDown());
+        gp1.dpadDown().onTrue(robot.flowerRamp.down());
+
+        // D-Pad Left: Opens hood gate
+        gp1.dpadLeft().onTrue(robot.hoodGate.openGate());
+
+        // D-Pad Right / Back: Pose reset
+        gp1.dpadRight().onTrue(instant(() ->
+                follower.setPose("BLUE".equals(alliance) ? START_BLUE : START_RED)));
+        gp1.back().onTrue(instant(() ->
+                follower.setPose("BLUE".equals(alliance) ? START_BLUE : START_RED)));
+
+        // Live Flywheel RPM Trim (+/- 25 RPM) via Stick Clicks
+        gp1.rightStickButton().onTrue(instant(() -> fireControl.getShotCalculator().adjustOffset(25)));
+        gp1.leftStickButton().onTrue(instant(() -> fireControl.getShotCalculator().adjustOffset(-25)));
+
+        loopTimer.reset();
+    }
+
+    @Override
+    public void periodic() {
+        super.periodic();
+        double dtSeconds = loopTimer.seconds();
+        double loopMs = loopTimer.milliseconds();
+        loopTimer.reset();
+
+        follower.update();
+        Pose pose = follower.pose();
+        goalSelector.update(pose.y());
+
+        // Front Shooter Fire Control SOTM calculation
+        BioBuzzFireControl.Solution solution = fireControl.calculate(
+                pose,
+                dtSeconds,
+                goalSelector.x(),
+                goalSelector.y(),
+                LAUNCHER_FORWARD_OFFSET_INCHES,
+                LAUNCHER_LEFT_OFFSET_INCHES
+        );
+
+        // Left trigger: open gate, wait delay, then start intake/transfer feed (Gamepad 1 Only)
+        boolean trigger = (gamepad1.left_trigger > 0.2) || gamepad1.left_trigger_pressed;
+        boolean triggerJustPressed = trigger && !lastTrigger;
+        lastTrigger = trigger;
+
+        if (triggerJustPressed && !feedPending) {
+            robot.hoodGate.openGate().schedule();
+            feedTimer.reset();
+            feedPending = true;
+        }
+
+        if (feedPending && feedTimer.milliseconds() >= GATE_OPEN_DELAY_MS) {
+            robot.intakeTransfer.feed().schedule();
+            feedPending = false;
+        }
+
+        if (MANUAL_BULK_CACHING && hubs != null) {
+            for (LynxModule hub : hubs) hub.clearBulkCache();
+        }
+
+        // Right trigger: hold to spin shooter flywheel with Fire Control SOTM Target RPM (Gamepad 1 Only)
+        boolean shooterTrigger = (gamepad1.right_trigger > 0.2) || gamepad1.right_trigger_pressed;
+        if (shooterTrigger != lastShooterTrigger) {
+            robot.shooter.setSpinning(shooterTrigger).schedule();
+            lastShooterTrigger = shooterTrigger;
+        }
+
+        if (telemetryTimer.milliseconds() >= TELEMETRY_PERIOD_MS) {
+            telemetryTimer.reset();
+            Telemetry.log("Status", "Single Controller FireControl " + alliance);
+            Telemetry.log("Pose", String.format(Locale.US, "x=%.1f y=%.1f h=%.0f", pose.x(), pose.y(), Math.toDegrees(pose.heading())));
+            Telemetry.log("Goal", String.format(Locale.US, "(%.0f, %.0f) %s", goalSelector.x(), goalSelector.y(), goalSelector.isUpper() ? "upper" : "lower"));
+
+            if (solution.isValid()) {
+                Telemetry.log("SOTM RPM", String.format(Locale.US, "%.0f", solution.rpm()));
+                Telemetry.log("RPM Trim", String.format(Locale.US, "%+.0f RPM", fireControl.getShotCalculator().getOffset()));
+                Telemetry.log("SOTM Heading", String.format(Locale.US, "%.1f deg", Math.toDegrees(solution.fieldHeadingRadians())));
+                Telemetry.log("SOTM Hood", String.format(Locale.US, "%.2f (0.0=UP, 0.35=DN)", solution.hoodPosition()));
+                Telemetry.log("SOTM Dist", String.format(Locale.US, "%.1f in", solution.launcherDistanceInches()));
+            }
+
+            Telemetry.log("Gate pos", String.format(Locale.US, "%.2f", robot.hoodGate.getGatePosition()));
+            Telemetry.log("Hood pos", String.format(Locale.US, "%.3f", robot.hoodGate.getHoodPosition()));
+            Telemetry.log("Target RPM", String.format(Locale.US, "%.1f", robot.shooter.getTargetRpm()));
+            Telemetry.log("Current RPM", String.format(Locale.US, "%.1f", robot.shooter.getCurrentRpm()));
+            Telemetry.log("Battery V", String.format(Locale.US, "%.2f", robot.shooter.getVoltage()));
+            Telemetry.log("At speed", "" + robot.shooter.atSpeed());
+            Telemetry.log("Loop ms", String.format(Locale.US, "%.1f", loopMs));
+        }
+    }
+
+    @Override
+    public void end() {
+        Telemetry.log("Status", "End");
+        robot.shooter.setSpinning(false).schedule();
+        robot.intakeTransfer.stop().schedule();
+    }
+}
