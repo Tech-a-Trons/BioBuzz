@@ -20,16 +20,17 @@ public class TurretTuner extends LinearOpMode {
 
     @Override
     public void runOpMode() throws InterruptedException {
-        Servo rampRight = hardwareMap.get(Servo.class, "turretright");
-        Servo rampLeft = hardwareMap.get(Servo.class, "turretleft");
+        Servo rampLeft = hardwareMap.get(Servo.class, "turretright");
 
-        // Same reverse as Ramp.java. Change both places if you swap which one is reversed.
-        rampLeft.setDirection(Servo.Direction.REVERSE);
+        Servo rampRight = hardwareMap.get(Servo.class, "turretleft");
+        // Keep both servos configured the same so they move in the same direction.
+        rampRight.setDirection(Servo.Direction.FORWARD);
+        rampLeft.setDirection(Servo.Direction.FORWARD);
 
         // Integer hundredths so floating point error never builds up
         int steps = 0;
         rampRight.setPosition(0);
-        rampLeft.setPosition(1);
+        rampLeft.setPosition(0);
 
         boolean lastUp = false, lastDown = false, lastRight = false, lastLeft = false;
 
@@ -61,11 +62,13 @@ public class TurretTuner extends LinearOpMode {
 
             double position = steps / 100.0;
             rampRight.setPosition(position);
-            rampLeft.setPosition(1-position);
+            rampLeft.setPosition(position);
 
             telemetry.addData("Ramp Position (commanded)", "%.2f", position);
-            telemetry.addData("rampright (getPosition)", "%.2f", rampRight.getPosition());
-            telemetry.addData("rampleft (getPosition)", "%.2f", rampLeft.getPosition());
+            telemetry.addData("turretright direction", rampRight.getDirection());
+            telemetry.addData("turretright position", "%.2f", rampRight.getPosition());
+            telemetry.addData("turretleft direction", rampLeft.getDirection());
+            telemetry.addData("turretleft position", "%.2f", rampLeft.getPosition());
             telemetry.update();
         }
     }
