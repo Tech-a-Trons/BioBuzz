@@ -129,46 +129,45 @@ public class ShotCalculator {
         public double rollDeg() { return rollDeg; }
     }
 
-    /** Tuning parameters configured for FTC BioBuzz. */
+    /** Tuning parameters configured for FTC BioBuzz; tune these to match robot geometry and sensor timing. */
     public static class Config {
         // Launcher geometry (inches, measured from robot center)
-        public double launcherOffsetX = 8.0; // inches forward of robot center
-        public double launcherOffsetY = 0.0; // inches left of robot center
+        public double launcherOffsetX = 8.0; // Forward offset from robot center (inches)
+        public double launcherOffsetY = 0.0; // Left offset from robot center (inches)
 
-        // Scoring distance bounds (inches)
-        public double minScoringDistance = 15.0; // ~1.25 ft
-        public double maxScoringDistance = 140.0; // ~11.6 ft (FTC field span)
+        // Scoring distance bounds (inches); shots outside this interval are rejected
+        public double minScoringDistance = 15.0; // Closest distance accepted by the solver
+        public double maxScoringDistance = 140.0; // Farthest distance accepted by the solver
 
-        // Newton solver tuning
-        public int maxIterations = 25;
-        public double convergenceTolerance = 0.001; // seconds
-        public double tofMin = 0.05;
-        public double tofMax = 5.0;
+        // Newton solver and flight-time bounds
+        public int maxIterations = 25; // Maximum iterations for the moving-shot TOF solve
+        public double convergenceTolerance = 0.001; // Stop when TOF changes by less than this (seconds)
+        public double tofMin = 0.05; // Minimum allowed solved flight time (seconds)
+        public double tofMax = 5.0; // Maximum allowed solved flight time (seconds)
 
-        // Speed thresholds (inches/sec)
-        public double minSOTMSpeed = 3.0;
-        public double maxSOTMSpeed = 100.0;
+        // Robot speed thresholds (inches/second)
+        public double minSOTMSpeed = 3.0; // Below this, skip motion compensation
+        public double maxSOTMSpeed = 100.0; // Above this, reject the shot solution
 
-        // Latency compensation (ms)
-        public double phaseDelayMs = 30.0; // vision pipeline lag
-        public double mechLatencyMs = 40.0; // mechanism response lag
+        // Latency compensation (milliseconds)
+        public double phaseDelayMs = 30.0; // Pose/vision sample age before aiming begins
+        public double mechLatencyMs = 40.0; // Shooter response delay added to flight time
 
-        // Linear drag damping constant (1/s) for horizontal velocity decay
-        public double sotmDragCoeff = 0.006;
+        public double sotmDragCoeff = 0.006; // Horizontal velocity decay rate used for moving-shot compensation (1/second)
 
-        // Confidence scoring weights
-        public double wConvergence = 1.0;
-        public double wVelocityStability = 0.8;
-        public double wVisionConfidence = 1.2;
-        public double wHeadingAccuracy = 1.5;
-        public double wDistanceInRange = 0.5;
+        // Relative weights used to combine confidence components; larger values matter more
+        public double wConvergence = 1.0; // Solver convergence quality weight
+        public double wVelocityStability = 0.8; // Weight for how stable robot speed is
+        public double wVisionConfidence = 1.2; // Weight for vision measurement confidence
+        public double wHeadingAccuracy = 1.5; // Weight for aim-heading error
+        public double wDistanceInRange = 0.5; // Weight for proximity to calibrated range limits
 
-        public double headingMaxErrorRad = Math.toRadians(15);
-        public double headingSpeedScalar = 0.02; // scaled for in/s speed
-        public double headingReferenceDistance = 80.0; // inches
+        public double headingMaxErrorRad = Math.toRadians(15); // Base heading-error tolerance (radians)
+        public double headingSpeedScalar = 0.02; // Tightens heading tolerance as speed increases (per in/s)
+        public double headingReferenceDistance = 80.0; // Distance used to scale heading tolerance (inches)
 
-        public double maxTiltDeg = 5.0;
-        public double shooterAngleOffsetRad = 0.0;
+        public double maxTiltDeg = 5.0; // Reject shots when pitch or roll exceeds this angle
+        public double shooterAngleOffsetRad = 0.0; // Fixed aim offset from robot forward (radians)
     }
 
     private final Config config;
@@ -227,6 +226,10 @@ public class ShotCalculator {
         return (tHigh - tLow) / (2.0 * DERIV_H);
     }
 
+    /**
+     * Solves the moving shot: predicts robot pose at phase delay, then iterates flight time
+     * against the distance-dependent table until the compensated aim point converges.
+     */
     public LaunchParameters calculate(ShotInputs inputs) {
         if (inputs == null || inputs.robotPose() == null || inputs.fieldVelocity() == null || inputs.robotVelocity() == null) {
             return LaunchParameters.INVALID;
@@ -328,6 +331,7 @@ public class ShotCalculator {
             projDist = distance;
             iterationsUsed = 0;
 
+            // Newton updates solve TOF = table TOF(projected distance during flight).
             for (int i = 0; i < maxIter; i++) {
                 double prevTOF = tof;
 

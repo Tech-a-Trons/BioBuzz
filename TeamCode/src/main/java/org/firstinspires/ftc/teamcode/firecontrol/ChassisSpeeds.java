@@ -6,6 +6,10 @@
 
 package org.firstinspires.ftc.teamcode.firecontrol;
 
+/**
+ * Robot or field-relative chassis velocity. Linear velocity fields are meters/second;
+ * angular velocity is radians/second. The conversion helpers rotate only the linear vector.
+ */
 public final class ChassisSpeeds {
     public double vxMetersPerSecond;
     public double vyMetersPerSecond;
@@ -23,6 +27,7 @@ public final class ChassisSpeeds {
 
     public static ChassisSpeeds fromFieldRelativeSpeeds(
             double vxMetersPerSecond, double vyMetersPerSecond, double omegaRadiansPerSecond, Rotation2d robotAngle) {
+        // Rotate the field vector by the inverse robot heading to express it in robot axes.
         double cos = robotAngle.cos();
         double sin = robotAngle.sin();
         double robotVx = vxMetersPerSecond * cos + vyMetersPerSecond * sin;

@@ -9,6 +9,10 @@ package org.firstinspires.ftc.teamcode.firecontrol;
 import java.util.Map;
 import java.util.TreeMap;
 
+/**
+ * Sorted numeric-key lookup table with caller-provided value interpolation.
+ * Queries outside the key range use the nearest endpoint value.
+ */
 public final class InterpolatingTreeMap<K extends Number & Comparable<K>, V> {
     @FunctionalInterface
     public interface Interpolator<V> {
@@ -40,6 +44,7 @@ public final class InterpolatingTreeMap<K extends Number & Comparable<K>, V> {
         double ceilingK = ceiling.getKey().doubleValue();
         double keyD = key.doubleValue();
 
+        // Let the value type choose how its own fields should be blended.
         double fraction = (keyD - floorK) / (ceilingK - floorK);
         return interpolator.interpolate(floor.getValue(), ceiling.getValue(), fraction);
     }

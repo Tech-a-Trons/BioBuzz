@@ -51,12 +51,10 @@ public class ref extends NextOpMode {
     //Sequentially calls all of the paths
     private Command autoRoutine() {
         return sequential(
-                robot.flowerRamp.up(),
 
                 parallel(robot.shooter.setSpinning(true),
                         robot.hoodGate.openGate()),
                 quick(),
-                robot.flowerRamp.up(),
                 robot.intakeTransfer.feed(),
                 shooter(),
                 parallel(robot.shooter.setSpinning(false),
@@ -153,7 +151,6 @@ public class ref extends NextOpMode {
 
         robot.init(hardwareMap,follower,"RED");
         robot.hoodGate.initPositions();
-        robot.flowerRamp.up();
     }
 
     //Runs once at start

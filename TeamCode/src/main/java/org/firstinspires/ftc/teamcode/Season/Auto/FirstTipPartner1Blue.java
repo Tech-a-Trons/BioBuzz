@@ -102,7 +102,7 @@ public class FirstTipPartner1Blue extends NextOpMode {
 
     private Command autoRoutine() {
         return sequential(
-                robot.flowerRamp.up(),
+//                robot.flowerRamp.up(),
                 shootSequence(),
                 follow(follower, path1()),
                 robot.intakeTransfer.feedSlow(),

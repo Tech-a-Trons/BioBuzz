@@ -40,17 +40,17 @@ public class FuelPhysicsSim {
     }
 
     public static class SimConfig {
-        public double elementMassKg = 0.15;
-        public double elementRadiusInches = 1.75; // ~3.5 inch diameter
-        public double dragCoeff = 0.47;
-        public double magnusCoeff = 0.2;
-        public double airDensity = 1.225;
-        public double restitution = 0.60;
-        public double gravityInSec2 = 386.09; // 9.81 m/s^2 in inches/sec^2
-        public double fieldWidthInches = 141.5;
-        public double fieldLengthInches = 141.5;
-        public double targetHeightInches = 47.0; // ~1.20 m
-        public double dt = 0.01;
+        public double elementMassKg = 0.15; // Game element mass used to compute drag acceleration
+        public double elementRadiusInches = 1.75; // Collision radius (~3.5 inch diameter element)
+        public double dragCoeff = 0.47; // Dimensionless quadratic-drag coefficient
+        public double magnusCoeff = 0.2; // Spin-lift coefficient used by the simulator model
+        public double airDensity = 1.225; // Air density in kg/m^3
+        public double restitution = 0.60; // Fraction of normal velocity retained after a bounce
+        public double gravityInSec2 = 386.09; // Gravity acceleration in inches/second^2
+        public double fieldWidthInches = 141.5; // X boundary of the simulated field
+        public double fieldLengthInches = 141.5; // Y boundary of the simulated field
+        public double targetHeightInches = 47.0; // Scoring height above the floor (~1.20 m)
+        public double dt = 0.01; // Simulation timestep in seconds; smaller values improve resolution
     }
 
     private final SimConfig config;
@@ -71,6 +71,7 @@ public class FuelPhysicsSim {
         return ball;
     }
 
+    /** Advances every active game element by one configured timestep. */
     public void tick() {
         double radiusM = config.elementRadiusInches * 0.0254;
         double areaM2 = Math.PI * radiusM * radiusM;

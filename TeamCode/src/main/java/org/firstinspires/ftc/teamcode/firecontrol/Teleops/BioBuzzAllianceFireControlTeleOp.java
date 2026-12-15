@@ -28,21 +28,25 @@ import dev.nextftc.robot.Telemetry;
 import dev.nextftc.robot.opmode.NextOpMode;
 import dev.nextftc.robot.triggers.CommandGamepad;
 
+/**
+ * Shared one-driver TeleOp setup for red and blue alliances using the fixed shooter.
+ * Concrete alliance opmodes supply the alliance identifier.
+ */
 public abstract class BioBuzzAllianceFireControlTeleOp extends NextOpMode {
 
-    private static final Pose FALLBACK_BLUE = new Pose(70.75, 70.75, Math.toRadians(-90));
-    private static final Pose START_BLUE = new Pose(70.75, 8.6, Math.toRadians(270));
-    private static final Pose START_RED  = new Pose(55, 8, Math.toRadians(90));
+    private static final Pose FALLBACK_BLUE = new Pose(70.75, 70.75, Math.toRadians(-90)); // Used if no saved blue pose exists
+    private static final Pose START_BLUE = new Pose(70.75, 8.6, Math.toRadians(270)); // Blue field pose used by the reset controls
+    private static final Pose START_RED  = new Pose(55, 8, Math.toRadians(90)); // Red field pose used by reset and fallback
 
-    private static final double DRIVER_FORWARD_BLUE = Math.toRadians(270);
-    private static final double DRIVER_FORWARD_RED  = Math.toRadians(270);
-    private static final long GATE_OPEN_DELAY_MS = 250;
-    private static final long TELEMETRY_PERIOD_MS = 100;
-    private static final boolean MANUAL_BULK_CACHING = true;
+    private static final double DRIVER_FORWARD_BLUE = Math.toRadians(270); // Field heading considered forward for blue driver controls
+    private static final double DRIVER_FORWARD_RED  = Math.toRadians(270); // Field heading considered forward for red driver controls
+    private static final long GATE_OPEN_DELAY_MS = 250; // Delay between opening the gate and starting feed (milliseconds)
+    private static final long TELEMETRY_PERIOD_MS = 100; // Minimum time between telemetry refreshes (milliseconds)
+    private static final boolean MANUAL_BULK_CACHING = true; // Enable explicit hub cache clearing once per loop
 
-    // Robot Geometry: Fixed Front-Facing Shooter
-    private static final double LAUNCHER_FORWARD_OFFSET_INCHES = 8.0; // 8 inches forward from center
-    private static final double LAUNCHER_LEFT_OFFSET_INCHES = 0.0;
+    // Fixed front-facing shooter location relative to robot center (inches)
+    private static final double LAUNCHER_FORWARD_OFFSET_INCHES = 8.0; // Positive means forward
+    private static final double LAUNCHER_LEFT_OFFSET_INCHES = 0.0; // Positive means left
 
     private final ProtoBot robot;
     private final String alliance;
@@ -95,7 +99,6 @@ public abstract class BioBuzzAllianceFireControlTeleOp extends NextOpMode {
         goalSelector.setAlliance(alliance);
 
         robot.hoodGate.initPositions();
-        robot.flowerRamp.up().schedule();
         initialized = true;
     }
 
@@ -133,15 +136,10 @@ public abstract class BioBuzzAllianceFireControlTeleOp extends NextOpMode {
         gp1.leftBumper().onTrue(robot.intakeTransfer.stop());
         gp1.leftBumper().onTrue(robot.hoodGate.closeGate());
         gp1.leftBumper().onTrue(instant(() -> feedPending = false));
-        gp1.leftBumper().onTrue(robot.flowerRamp.up());
 
-        // D-Pad Up: Presets hood UP and raises flower ramp
-        gp1.dpadUp().onTrue(robot.hoodGate.presetUp());
-        gp1.dpadUp().onTrue(robot.flowerRamp.up());
 
-        // D-Pad Down: Presets hood DOWN and lowers flower ramp
-        gp1.dpadDown().onTrue(robot.hoodGate.presetDown());
-        gp1.dpadDown().onTrue(robot.flowerRamp.down());
+
+
 
         // D-Pad Left: Opens hood gate
         gp1.dpadLeft().onTrue(robot.hoodGate.openGate());

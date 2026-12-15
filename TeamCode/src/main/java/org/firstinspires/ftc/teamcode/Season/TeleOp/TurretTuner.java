@@ -16,7 +16,8 @@ public class TurretTuner extends LinearOpMode {
 
     private static final int COARSE = 5;  // 0.05
     private static final int FINE = 1;    // 0.01
-    private static final int MAX_STEPS = 100; // 100 * 0.01 = 1.0
+    private static final int MAX_STEPS =
+            100; // 100 * 0.01 = 1.0
 
     @Override
     public void runOpMode() throws InterruptedException {

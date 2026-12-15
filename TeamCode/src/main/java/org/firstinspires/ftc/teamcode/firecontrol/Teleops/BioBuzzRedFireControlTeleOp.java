@@ -10,6 +10,7 @@ import org.firstinspires.ftc.teamcode.Season.Subsystems.TuffBot.Robot.ProtoBot;
 
 import dev.nextftc.robot.opmode.NextTeleop;
 
+/** Registers the shared fixed-shooter fire-control TeleOp for the red alliance. */
 @NextTeleop(name = "Red Alliance FireControl TeleOp")
 public class BioBuzzRedFireControlTeleOp extends BioBuzzAllianceFireControlTeleOp {
     public BioBuzzRedFireControlTeleOp(ProtoBot robot) {

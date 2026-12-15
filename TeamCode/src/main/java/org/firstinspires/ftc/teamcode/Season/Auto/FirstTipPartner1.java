@@ -80,7 +80,7 @@ public class FirstTipPartner1 extends NextOpMode {
     //Sequentially calls all of the paths
     private Command autoRoutine() {
         return sequential(
-                robot.flowerRamp.up(),
+//                robot.flowerRamp.up(),
                 parallel(robot.shooter.setSpinning(true),
                         robot.hoodGate.openGate()),
                 quick(),

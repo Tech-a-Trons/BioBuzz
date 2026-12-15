@@ -150,7 +150,6 @@ public class SoloBlue extends NextOpMode {
 
     private Command autoRoutine() {
         return sequential(
-                robot.flowerRamp.up(),
                 parallel(robot.shooter.setSpinning(true),
                         robot.hoodGate.openGate()),
                 quick(),
@@ -180,17 +179,13 @@ public class SoloBlue extends NextOpMode {
                         robot.intakeTransfer.stop()
                 ),
                 follow(follower, path5()),
-                parallel(
-                        robot.flowerRamp.down(),
-                        robot.intakeTransfer.feedSlow()
-                ),
+                robot.intakeTransfer.feedSlow(), 
                 follow(follower, path6().with(Constants.foresightConfig.maxPathSpeed.at(0.33))),
                 flowerw(),
                 follow(follower, jig1().with(Constants.foresightConfig.maxPathSpeed.at(0.33))),
                 follow(follower, jig2().with(Constants.foresightConfig.maxPathSpeed.at(0.35))),
                 follow(follower, path7().with(Constants.foresightConfig.maxPathSpeed.at(0.5))),
-                parallel(robot.intakeTransfer.stop(),
-                        robot.flowerRamp.up()),
+                robot.intakeTransfer.stop(),
                 follow(follower, path8()),
                 follow(follower,path9()),
                 parallel(robot.shooter.setSpinning(true),

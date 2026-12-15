@@ -6,6 +6,7 @@
 
 package org.firstinspires.ftc.teamcode.firecontrol;
 
+/** Immutable two-dimensional vector used for field positions and offsets. */
 public final class Translation2d {
     private final double x;
     private final double y;

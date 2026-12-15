@@ -29,21 +29,25 @@ import dev.nextftc.robot.Telemetry;
 import dev.nextftc.robot.opmode.NextOpMode;
 import dev.nextftc.robot.triggers.CommandGamepad;
 
+/**
+ * Shared one-driver TeleOp setup for the servo turret and fire-control shooter.
+ * Concrete alliance opmodes supply the alliance identifier.
+ */
 public abstract class BioBuzzAllianceTurretTeleOp extends NextOpMode {
 
-    private static final Pose FALLBACK_BLUE = new Pose(70.75, 70.75, Math.toRadians(-90));
-    private static final Pose START_BLUE = new Pose(70.75, 8.6, Math.toRadians(270));
-    private static final Pose START_RED  = new Pose(55, 8, Math.toRadians(90));
+    private static final Pose FALLBACK_BLUE = new Pose(70.75, 70.75, Math.toRadians(-90)); // Used if no saved blue pose exists
+    private static final Pose START_BLUE = new Pose(70.75, 8.6, Math.toRadians(270)); // Blue field pose used by the reset controls
+    private static final Pose START_RED  = new Pose(55, 8, Math.toRadians(90)); // Red field pose used by reset and fallback
 
-    private static final double DRIVER_FORWARD_BLUE = Math.toRadians(270);
-    private static final double DRIVER_FORWARD_RED  = Math.toRadians(270);
-    private static final long GATE_OPEN_DELAY_MS = 250;
-    private static final long TELEMETRY_PERIOD_MS = 100;
-    private static final boolean MANUAL_BULK_CACHING = true;
+    private static final double DRIVER_FORWARD_BLUE = Math.toRadians(270); // Field heading considered forward for blue driver controls
+    private static final double DRIVER_FORWARD_RED  = Math.toRadians(270); // Field heading considered forward for red driver controls
+    private static final long GATE_OPEN_DELAY_MS = 250; // Gate-open to feed delay (milliseconds)
+    private static final long TELEMETRY_PERIOD_MS = 100; // Minimum time between telemetry refreshes (milliseconds)
+    private static final boolean MANUAL_BULK_CACHING = true; // Explicitly clear hub caches once per loop
 
-    // Robot Geometry: Turreted Shooter Offset from Center
-    private static final double LAUNCHER_FORWARD_OFFSET_INCHES = 0.0;
-    private static final double LAUNCHER_LEFT_OFFSET_INCHES = 0.0;
+    // Turreted shooter location relative to robot center (inches)
+    private static final double LAUNCHER_FORWARD_OFFSET_INCHES = 0.0; // Positive means forward
+    private static final double LAUNCHER_LEFT_OFFSET_INCHES = 0.0; // Positive means left
 
     private final ProtoBot robot;
     private final String alliance;
@@ -101,7 +105,6 @@ public abstract class BioBuzzAllianceTurretTeleOp extends NextOpMode {
         bioBuzzTurret.setFireControl(fireControl);
 
         robot.hoodGate.initPositions();
-        robot.flowerRamp.up().schedule();
         initialized = true;
     }
 
@@ -138,12 +141,9 @@ public abstract class BioBuzzAllianceTurretTeleOp extends NextOpMode {
         gp1.leftBumper().onTrue(robot.intakeTransfer.stop());
         gp1.leftBumper().onTrue(robot.hoodGate.closeGate());
         gp1.leftBumper().onTrue(instant(() -> feedPending = false));
-        gp1.leftBumper().onTrue(robot.flowerRamp.up());
 
-        gp1.dpadUp().onTrue(robot.hoodGate.presetUp());
-        gp1.dpadUp().onTrue(robot.flowerRamp.up());
-        gp1.dpadDown().onTrue(robot.hoodGate.presetDown());
-        gp1.dpadDown().onTrue(robot.flowerRamp.down());
+
+
         gp1.dpadLeft().onTrue(robot.hoodGate.openGate());
 
         gp1.dpadRight().onTrue(instant(() ->
@@ -178,7 +178,7 @@ public abstract class BioBuzzAllianceTurretTeleOp extends NextOpMode {
         );
 
         // Update Turret tracking every loop
-        bioBuzzTurret.update();
+        bioBuzzTurret.update(solution);
 
         boolean trigger = (gamepad1.left_trigger > 0.2) || gamepad1.left_trigger_pressed;
         boolean triggerJustPressed = trigger && !lastTrigger;

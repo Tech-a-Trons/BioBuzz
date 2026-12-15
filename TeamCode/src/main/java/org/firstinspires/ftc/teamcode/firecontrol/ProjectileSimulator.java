@@ -17,6 +17,7 @@ import java.util.List;
  */
 public class ProjectileSimulator {
 
+    /** Physical and numerical inputs for one projectile simulation / RPM search. */
     public static class SimParameters {
         private final double ballMassKg;
         private final double ballDiameterM;
@@ -159,7 +160,7 @@ public class ProjectileSimulator {
     private final SimParameters params;
     private final double kDrag;
     private final double kMagnus;
-    private double magnusSign = 1.0;
+    private double magnusSign = 1.0; // Direction of spin-induced lift; use -1 to reverse the Magnus force
 
     public ProjectileSimulator(SimParameters params) {
         this.params = params;

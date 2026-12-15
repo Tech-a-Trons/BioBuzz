@@ -29,11 +29,11 @@ public final class ShotLUT {
      */
     public static ShotLUT createBioBuzzDefaultTable() {
         ShotLUT lut = new ShotLUT();
-        double slope = 2.66667;
-        double intercept = 871.49;
+        double slope = 2.66667; // Empirical RPM increase per additional inch of range
+        double intercept = 871.49; // Base RPM term for the empirical distance fit
 
-        double minDist = 20.0;
-        double maxDist = 120.0;
+        double minDist = 20.0; // Near end of the calibrated hood mapping (inches)
+        double maxDist = 120.0; // Far end of the calibrated hood mapping (inches)
 
         for (double distInches = 20.0; distInches <= 120.0; distInches += 5.0) {
             double rpm = Math.max(800.0, Math.min(1150.0, slope * distInches + intercept));

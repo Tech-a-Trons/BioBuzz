@@ -8,6 +8,10 @@ package org.firstinspires.ftc.teamcode.firecontrol;
 
 import com.pedropathing.math.Pose;
 
+/**
+ * Immutable planar position and orientation. Translation uses the project's field units
+ * (inches in FTC paths), and rotation is stored in radians.
+ */
 public final class Pose2d {
     private final Translation2d translation;
     private final Rotation2d rotation;
@@ -54,6 +58,7 @@ public final class Pose2d {
         double dy = twist.dy;
         double dtheta = twist.dtheta;
 
+        // Use the small-angle limit near zero to avoid dividing by a tiny dtheta.
         double sinT = Math.sin(dtheta);
         double cosT = Math.cos(dtheta);
 

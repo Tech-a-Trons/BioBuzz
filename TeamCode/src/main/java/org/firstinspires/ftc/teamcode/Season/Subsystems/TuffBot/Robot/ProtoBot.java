@@ -25,8 +25,6 @@ public class ProtoBot implements NextRobot {
     public final FlywheelShooter shooter = new FlywheelShooter();
     public final hiveTip tip = new hiveTip();
 
-    public final Ramp flowerRamp = new Ramp();
-
     /**
      * The new subsystems grab their hardware in init(hardwareMap), so call this once
      * from the OpMode instead of relying on the framework to do it.
@@ -39,12 +37,11 @@ public class ProtoBot implements NextRobot {
         hoodGate.init(hardwareMap, shooter);
 
         leds.init(hardwareMap, shooter);
-        flowerRamp.init(hardwareMap);
         tip.init(hardwareMap);
     }
 
     @Override
     public Set<Mechanism> getMechanisms() {
-        return Set.of(drive, intakeTransfer, hoodGate, shooter, tip, flowerRamp, leds);
+        return Set.of(drive, intakeTransfer, hoodGate, shooter, tip, leds);
     }
 }

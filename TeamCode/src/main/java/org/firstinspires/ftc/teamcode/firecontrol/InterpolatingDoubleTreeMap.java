@@ -9,6 +9,10 @@ package org.firstinspires.ftc.teamcode.firecontrol;
 import java.util.Map;
 import java.util.TreeMap;
 
+/**
+ * Double-valued lookup table that linearly interpolates between neighboring keys.
+ * Queries outside the populated range use the nearest endpoint value.
+ */
 public final class InterpolatingDoubleTreeMap {
     private final TreeMap<Double, Double> map = new TreeMap<>();
 
@@ -26,6 +30,7 @@ public final class InterpolatingDoubleTreeMap {
         if (ceiling == null) return floor.getValue();
         if (floor.getKey().equals(ceiling.getKey())) return floor.getValue();
 
+        // The fraction is 0 at the lower key and 1 at the upper key.
         double fraction = (key - floor.getKey()) / (ceiling.getKey() - floor.getKey());
         return floor.getValue() + fraction * (ceiling.getValue() - floor.getValue());
     }

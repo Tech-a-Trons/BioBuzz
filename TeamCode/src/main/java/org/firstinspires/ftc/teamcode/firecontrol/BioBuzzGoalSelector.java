@@ -12,11 +12,11 @@ package org.firstinspires.ftc.teamcode.firecontrol;
  * robot crosses the midline (with a small dead zone so it doesn't flicker on the line).
  */
 public class BioBuzzGoalSelector {
-    private static final double RED_X = 58.0, BLUE_X = 84.0;
-    private static final double UPPER_Y = 82.0, LOWER_Y = 56.0;
+    private static final double RED_X = 58.0, BLUE_X = 84.0; // Alliance goal X coordinates (inches)
+    private static final double UPPER_Y = 82.0, LOWER_Y = 56.0; // Upper/lower goal Y coordinates (inches)
 
-    private static final double MID_Y = 70.75;
-    private static final double HYSTERESIS = 3.0; // inches past the midline before switching
+    private static final double MID_Y = 70.75; // Field midline used to choose the closer goal (inches)
+    private static final double HYSTERESIS = 3.0; // Cross this far beyond midfield before switching goals (inches)
 
     private boolean red = true;
     private boolean upper = true;
@@ -27,6 +27,7 @@ public class BioBuzzGoalSelector {
         initialized = false;
     }
 
+    /** Updates the active goal only after crossing the midline hysteresis band. */
     public void update(double robotY) {
         if (!initialized) {
             upper = robotY >= MID_Y;

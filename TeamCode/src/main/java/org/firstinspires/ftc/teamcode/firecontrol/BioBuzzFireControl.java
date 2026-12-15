@@ -16,19 +16,19 @@ import com.pedropathing.math.Pose;
  */
 public final class BioBuzzFireControl {
 
-    // Tuned BioBuzz Goal positions in Pedro field coordinates (inches)
-    public static final Translation2d RED_GOAL_UPPER  = new Translation2d(57.65, 86.69);
-    public static final Translation2d RED_GOAL_LOWER  = new Translation2d(57.26, 59.94);
-    public static final Translation2d BLUE_GOAL_UPPER = new Translation2d(83.53, 83.10);
-    public static final Translation2d BLUE_GOAL_LOWER = new Translation2d(83.62, 52.67);
+    // Goal centers in Pedro field coordinates (inches); update these if goal locations change.
+    public static final Translation2d RED_GOAL_UPPER  = new Translation2d(57.65, 86.69); // Red goal above midfield
+    public static final Translation2d RED_GOAL_LOWER  = new Translation2d(57.26, 59.94); // Red goal below midfield
+    public static final Translation2d BLUE_GOAL_UPPER = new Translation2d(83.53, 83.10); // Blue goal above midfield
+    public static final Translation2d BLUE_GOAL_LOWER = new Translation2d(83.62, 52.67); // Blue goal below midfield
 
-    public static final double MID_FIELD_Y = 70.75; // inches
+    public static final double MID_FIELD_Y = 70.75; // Y coordinate used to choose the upper/lower goal (inches)
 
-    private static final double VELOCITY_FILTER = 0.4;
-    private static final double MAX_SAMPLE_DT_SECONDS = 0.1;
-    private static final double MAX_CALIBRATED_SPEED_IN_PER_SEC = 120.0;
-    private static final int MAX_SOLVE_ITERATIONS = 5;
-    private static final double DISTANCE_CONVERGENCE_INCHES = 0.05;
+    private static final double VELOCITY_FILTER = 0.4; // Smoothing weight for each new measured velocity sample (0..1)
+    private static final double MAX_SAMPLE_DT_SECONDS = 0.1; // Ignore velocity estimates from loop gaps longer than this
+    private static final double MAX_CALIBRATED_SPEED_IN_PER_SEC = 120.0; // Reject solutions above this robot speed
+    private static final int MAX_SOLVE_ITERATIONS = 5; // Maximum flight-time / aim-point refinement passes
+    private static final double DISTANCE_CONVERGENCE_INCHES = 0.05; // Stop refining when range changes less than this
 
     public static final class Solution {
         private static final Solution INVALID = new Solution(false, 0, 0, 0, 0, 0);
@@ -113,7 +113,9 @@ public final class BioBuzzFireControl {
     }
 
     /**
-     * Calculate BioBuzz firing solution using explicit goal coordinates.
+     * Calculates using explicit goal coordinates. Estimates robot motion, solves the compensated
+     * launch point, and returns heading, RPM, hood position, and flight time. Invalid or stale
+     * inputs produce INVALID.
      */
     public Solution calculate(Pose pose, double dtSeconds, double goalXInches, double goalYInches,
                               double launcherForwardOffsetInches, double launcherLeftOffsetInches) {
@@ -150,6 +152,7 @@ public final class BioBuzzFireControl {
             parameters = new ShotParameters(calcRpm, shotCalculator.getHoodAngle(distance), shotCalculator.getTimeOfFlight(distance));
         }
 
+        // Recompute the aim point using estimated flight time until its range stabilizes.
         for (int i = 0; i < MAX_SOLVE_ITERATIONS; i++) {
             aimX = goalXInches - launchVelocityX * parameters.timeOfFlightSeconds();
             aimY = goalYInches - launchVelocityY * parameters.timeOfFlightSeconds();

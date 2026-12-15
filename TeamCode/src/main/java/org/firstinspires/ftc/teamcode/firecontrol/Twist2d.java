@@ -6,6 +6,7 @@
 
 package org.firstinspires.ftc.teamcode.firecontrol;
 
+/** Small planar motion: local-frame translation (dx, dy) and rotation (dtheta). */
 public final class Twist2d {
     public double dx;
     public double dy;

@@ -6,6 +6,7 @@
 
 package org.firstinspires.ftc.teamcode.firecontrol;
 
+/** Shared scalar interpolation, clamping, and angle-wrapping helpers for fire control. */
 public final class MathUtil {
     private MathUtil() {}
 

@@ -20,23 +20,27 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 
 import dev.nextftc.robot.Mechanism;
 
+/**
+ * Runs the two flywheel motors from a distance-based RPM target, with voltage compensation
+ * and encoder feedback. The Mechanism periodic callback owns the update loop.
+ */
 public class BioBuzzFlywheelShooter implements Mechanism {
-    private static final double kS = 0.1;
-    private static final double kV = 0.000027;
-    private static final double kP = 0.000089;
+    private static final double kS = 0.1; // Base power to overcome static friction; tune for flywheel startup
+    private static final double kV = 0.000027; // Feedforward power per target degree/second
+    private static final double kP = 0.000089; // Feedback power per degree/second of velocity error
 
-    private static final double REF_VOLTAGE = 12.6;
-    private static final double RPM_PER_VOLT = -30;
-    private static final double VOLTAGE_READ_PERIOD = 1.0;
+    private static final double REF_VOLTAGE = 12.6; // Voltage where the RPM lookup needs no correction
+    private static final double RPM_PER_VOLT = -30; // RPM correction per volt away from REF_VOLTAGE
+    private static final double VOLTAGE_READ_PERIOD = 1.0; // Battery voltage refresh interval (seconds)
 
-    private static final double ABS_MIN_RPM = 850;
-    private static final double ABS_MAX_RPM = 1150;
-    private static final double DEFAULT_RPM = 1050;
-    private static final double DEG_PER_SEC_PER_RPM = 6.0;
+    private static final double ABS_MIN_RPM = 850; // Lowest permitted flywheel target
+    private static final double ABS_MAX_RPM = 1150; // Highest permitted flywheel target
+    private static final double DEFAULT_RPM = 1050; // Fallback target when no valid shot solution is available
+    private static final double DEG_PER_SEC_PER_RPM = 6.0; // Convert motor encoder degrees/second to RPM
 
-    private static final double VELOCITY_SCALE = 1.0;
-    private static final double LEFT_SIGN = -1;
-    private static final double RIGHT_SIGN = 1;
+    private static final double VELOCITY_SCALE = 1.0; // Scale encoder velocity if the encoder reports a geared value
+    private static final double LEFT_SIGN = -1; // Reverse left motor power so both wheels launch in the same direction
+    private static final double RIGHT_SIGN = 1; // Forward power sign for the right motor
 
     private DcMotorEx motorLeft;
     private DcMotorEx motorRight;
@@ -132,9 +136,11 @@ public class BioBuzzFlywheelShooter implements Mechanism {
             }
         }
 
+        // Compensate the lookup target for battery sag, then keep it inside safe tuned limits.
         double rpmWithVoltage = calculatedRpm + voltageOffsetRpm();
         targetRpm = Range.clip(rpmWithVoltage, ABS_MIN_RPM, ABS_MAX_RPM);
 
+        // Combine static/feedforward terms with velocity error feedback for motor power.
         double targetDegPerSec = targetRpm * DEG_PER_SEC_PER_RPM;
         double error = targetDegPerSec - currentDegPerSec;
         power = Range.clip(kS + kV * targetDegPerSec + kP * error, 0, 1);

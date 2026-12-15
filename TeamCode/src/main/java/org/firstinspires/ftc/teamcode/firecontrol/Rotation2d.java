@@ -6,6 +6,7 @@
 
 package org.firstinspires.ftc.teamcode.firecontrol;
 
+/** Immutable planar rotation stored as radians with cached sine and cosine values. */
 public final class Rotation2d {
     private final double value;
     private final double cos;
@@ -21,6 +22,7 @@ public final class Rotation2d {
         this.sin = Math.sin(radians);
     }
 
+    /** Builds the direction of a vector; a near-zero vector defaults to zero rotation. */
     public Rotation2d(double x, double y) {
         double magnitude = Math.hypot(x, y);
         if (magnitude > 1e-6) {

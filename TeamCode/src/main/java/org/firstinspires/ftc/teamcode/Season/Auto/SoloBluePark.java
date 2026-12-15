@@ -151,7 +151,6 @@ public class SoloBluePark extends NextOpMode {
 
     private Command autoRoutine() {
         return sequential(
-                robot.flowerRamp.up(),
                 parallel(robot.shooter.setSpinning(true),
                         robot.hoodGate.openGate()),
                 quick(),

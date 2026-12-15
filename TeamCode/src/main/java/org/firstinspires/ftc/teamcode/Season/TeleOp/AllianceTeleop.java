@@ -68,7 +68,6 @@ public abstract class AllianceTeleop extends NextOpMode {
         robot.shooter.setLeds(robot.leds);
 
         robot.hoodGate.initPositions();
-        robot.flowerRamp.up().schedule();
         initialized = true;
     }
 
@@ -107,12 +106,9 @@ public abstract class AllianceTeleop extends NextOpMode {
         gp1.leftBumper().onTrue(robot.intakeTransfer.stop());
         gp1.leftBumper().onTrue(robot.hoodGate.closeGate());
         gp1.leftBumper().onTrue(instant(() -> feedPending = false));
-        gp1.leftBumper().onTrue(robot.flowerRamp.up());
 
         gp1.dpadUp().onTrue(robot.hoodGate.presetUp());
-        gp1.dpadUp().onTrue(robot.flowerRamp.up());
         gp1.dpadLeft().onTrue(robot.hoodGate.presetUp());
-        gp1.dpadDown().onTrue(robot.flowerRamp.down());
         gp1.dpadDown().onTrue(robot.hoodGate.presetDown());
 
         gp1.dpadRight().onTrue(instant(() ->
@@ -134,11 +130,8 @@ public abstract class AllianceTeleop extends NextOpMode {
         gp2.leftBumper().onTrue(robot.intakeTransfer.stop());
         gp2.leftBumper().onTrue(robot.hoodGate.closeGate());
         gp2.leftBumper().onTrue(instant(() -> feedPending = false));
-        gp2.leftBumper().onTrue(robot.flowerRamp.up());
 
         gp2.dpadUp().onTrue(robot.hoodGate.presetUp());
-        gp2.dpadUp().onTrue(robot.flowerRamp.up());
-        gp2.dpadDown().onTrue(robot.flowerRamp.down());
         gp2.dpadDown().onTrue(robot.hoodGate.presetDown());
         gp2.dpadLeft().onTrue(robot.hoodGate.openGate());
         gp2.dpadRight().onTrue(robot.hoodGate.closeGate());
