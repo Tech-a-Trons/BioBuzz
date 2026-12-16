@@ -16,8 +16,9 @@ import com.qualcomm.robotcore.util.Range;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 
 /**
- * Tracks a field-relative goal direction and commands the paired positional turret servos
- * using a PID control loop with tunable P, I, and D parameters and multi-point LUT calibration.
+ * Dynamic turret tracker integrated with BioBuzz Fire Control.
+ * Tracks a field-relative goal direction (or virtual goal), applies feedforward to counter robot rotation (-omega),
+ * compensates for loop/feeder latency, and commands turret servos, hood servo, and RPM every loop.
  */
 public class BioBuzzTurret {
     // Configurable PID gains for turret tracking
@@ -49,12 +50,12 @@ public class BioBuzzTurret {
 
     public static final double TURRET_SIGN = -1; // Flip between -1 and +1 if tracking direction is reversed
     public static final double ZERO_OFFSET_DEG = 0; // Corrects turret-forward alignment
-    public static final double LATENCY_S = 0.07; // Pose prediction time in seconds
     public static final double OMEGA_ALPHA = 0.4; // Heading-rate filter (0..1)
     public static final double VEL_ALPHA = 0.4; // X/Y velocity filter (0..1)
 
     private Servo turretServo1;
     private Servo turretServo2;
+    private Servo hoodServo;
     private Follower follower;
     private BioBuzzGoalSelector goalSelector;
     private BioBuzzFireControl fireControl;
@@ -63,10 +64,12 @@ public class BioBuzzTurret {
     private boolean haveLast = false;
     private double lastX, lastY, lastH;
     private double omega = 0, vx = 0, vy = 0;
+    private double ffRate = 0; // Feedforward rate in deg/s countering robot rotation (-omega)
 
     private double desiredDeg = 0;
     private double currentDeg = 0;
     private double targetDeg = 0;
+    private double targetHoodPos = 0.0;
 
     // Internal PID state
     private double integral = 0;
@@ -81,6 +84,7 @@ public class BioBuzzTurret {
 
         turretServo1 = getServoWithFallback(hardwareMap, "turret1", "turretleft", "turretLeft");
         turretServo2 = getServoWithFallback(hardwareMap, "turret2", "turretright", "turretRight");
+        hoodServo = getServoWithFallback(hardwareMap, "hood");
 
         if (turretServo1 != null) turretServo1.setDirection(Servo.Direction.FORWARD);
         if (turretServo2 != null) turretServo2.setDirection(Servo.Direction.FORWARD);
@@ -94,6 +98,7 @@ public class BioBuzzTurret {
         lastError = 0;
         lastDerivative = 0;
         pidOutput = 0;
+        ffRate = 0;
     }
 
     public void setPID(double p, double i, double d) {
@@ -133,7 +138,7 @@ public class BioBuzzTurret {
     }
 
     public void update(BioBuzzFireControl.Solution providedSolution) {
-        if (turretServo1 == null && turretServo2 == null) return;
+        if (turretServo1 == null && turretServo2 == null && hoodServo == null) return;
 
         double dt = timer.seconds();
         if (haveLast && dt < 0.002) return;
@@ -142,6 +147,7 @@ public class BioBuzzTurret {
         Pose p = follower.pose();
         double x = p.x(), y = p.y(), h = p.heading();
 
+        // 1. Live velocity estimation from Pedro Pathing odometry
         if (haveLast && dt < 0.1) {
             double dh = AngleUnit.normalizeRadians(h - lastH);
             omega = omega + OMEGA_ALPHA * (dh / dt - omega);
@@ -151,26 +157,42 @@ public class BioBuzzTurret {
         lastX = x; lastY = y; lastH = h;
         haveLast = true;
 
-        // Aim from the robot pose projected forward by the turret/control latency.
-        double hp = h + omega * LATENCY_S;
-        double xp = x + vx * LATENCY_S;
-        double yp = y + vy * LATENCY_S;
+        // 2. Feeder and loop delay compensation: aim from projected robot pose
+        double latencySeconds = Math.max(0.0, BioBuzzFireControl.LOOP_AND_FEEDER_LATENCY_SECONDS);
+        double hp = h + omega * latencySeconds;
+        double xp = x + vx * latencySeconds;
+        double yp = y + vy * latencySeconds;
 
         if (goalSelector != null) goalSelector.update(y);
         double gx = (goalSelector != null ? goalSelector.x() : 58.0) - xp;
         double gy = (goalSelector != null ? goalSelector.y() : 82.0) - yp;
 
+        // 3. Turret feedforward rate countering robot rotation (-omega) and translation
+        double r2 = gx * gx + gy * gy;
+        double bearingRate = (r2 > 1.0) ? (gy * vx - gx * vy) / r2 : 0.0;
+        ffRate = TURRET_SIGN * Math.toDegrees(bearingRate - omega);
+
         double targetFieldHeading = Math.atan2(gy, gx);
 
-        if (providedSolution != null && providedSolution.isValid()) {
-            targetFieldHeading = providedSolution.fieldHeadingRadians();
-        } else if (providedSolution == null && fireControl != null) {
-            BioBuzzFireControl.Solution solution = fireControl.calculate(
-                    new Pose(xp, yp, hp), dt, goalSelector != null ? goalSelector.x() : 58.0, goalSelector != null ? goalSelector.y() : 82.0, 0.0, 0.0
+        BioBuzzFireControl.Solution activeSolution = providedSolution;
+
+        if (activeSolution != null && activeSolution.isValid()) {
+            targetFieldHeading = activeSolution.fieldHeadingRadians();
+            targetHoodPos = activeSolution.hoodPosition();
+        } else if (activeSolution == null && fireControl != null) {
+            // Solve virtual goal iteratively (2-3 passes inside BioBuzzFireControl)
+            activeSolution = fireControl.calculate(
+                    new Pose(x, y, h), dt, goalSelector != null ? goalSelector.x() : 58.0, goalSelector != null ? goalSelector.y() : 82.0, 0.0, 0.0
             );
-            if (solution.isValid()) {
-                targetFieldHeading = solution.fieldHeadingRadians();
+            if (activeSolution.isValid()) {
+                targetFieldHeading = activeSolution.fieldHeadingRadians();
+                targetHoodPos = activeSolution.hoodPosition();
             }
+        }
+
+        // Dynamically update the hood servo position from the fire control solution
+        if (hoodServo != null && activeSolution != null && activeSolution.isValid()) {
+            hoodServo.setPosition(Range.clip(targetHoodPos, 0.0, 1.0));
         }
 
         double relDeg = Math.toDegrees(AngleUnit.normalizeRadians(targetFieldHeading - hp));
@@ -207,7 +229,9 @@ public class BioBuzzTurret {
             lastError = error;
 
             pidOutput = activeP * error + activeI * integral + activeD * lastDerivative;
-            currentDeg = Range.clip(currentDeg + pidOutput * dtSeconds, MIN_DEG, MAX_DEG);
+
+            // Combine PID output with turret rotation feedforward (ffRate)
+            currentDeg = Range.clip(currentDeg + (pidOutput + ffRate) * dtSeconds, MIN_DEG, MAX_DEG);
         }
 
         // Interpolate position using the multi-point calibration lookup table.
@@ -232,4 +256,6 @@ public class BioBuzzTurret {
     public double getPidOutput()  { return pidOutput; }
     public double getIntegral()   { return integral; }
     public double getDerivative() { return lastDerivative; }
+    public double getFeedforwardDegPerSec() { return ffRate; }
+    public double getHoodPosition() { return targetHoodPos; }
 }

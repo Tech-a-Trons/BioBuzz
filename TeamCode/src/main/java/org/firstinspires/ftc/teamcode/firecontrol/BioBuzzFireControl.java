@@ -27,7 +27,8 @@ public final class BioBuzzFireControl {
     private static final double VELOCITY_FILTER = 0.4; // Smoothing weight for each new measured velocity sample (0..1)
     private static final double MAX_SAMPLE_DT_SECONDS = 0.1; // Ignore velocity estimates from loop gaps longer than this
     private static final double MAX_CALIBRATED_SPEED_IN_PER_SEC = 120.0; // Reject solutions above this robot speed
-    private static final int MAX_SOLVE_ITERATIONS = 5; // Maximum flight-time / aim-point refinement passes
+    private static final int MAX_SOLVE_ITERATIONS = 3; // Fixed-cost flight-time / aim-point refinement passes
+    public static double LOOP_AND_FEEDER_LATENCY_SECONDS = 0.32; // 70 ms loop + 250 ms gate/feed delay; tune on-robot
     private static final double DISTANCE_CONVERGENCE_INCHES = 0.05; // Stop refining when range changes less than this
 
     public static final class Solution {
@@ -152,10 +153,14 @@ public final class BioBuzzFireControl {
             parameters = new ShotParameters(calcRpm, shotCalculator.getHoodAngle(distance), shotCalculator.getTimeOfFlight(distance));
         }
 
-        // Recompute the aim point using estimated flight time until its range stabilizes.
+        // Lead the goal by flight time plus measured loop/feeder delay, refining range and
+        // shot parameters each pass. The returned RPM and hood therefore match the virtual goal.
+        double latencySeconds = Double.isFinite(LOOP_AND_FEEDER_LATENCY_SECONDS)
+                ? Math.max(0.0, LOOP_AND_FEEDER_LATENCY_SECONDS) : 0.0;
         for (int i = 0; i < MAX_SOLVE_ITERATIONS; i++) {
-            aimX = goalXInches - launchVelocityX * parameters.timeOfFlightSeconds();
-            aimY = goalYInches - launchVelocityY * parameters.timeOfFlightSeconds();
+            double predictionSeconds = parameters.timeOfFlightSeconds() + latencySeconds;
+            aimX = goalXInches - launchVelocityX * predictionSeconds;
+            aimY = goalYInches - launchVelocityY * predictionSeconds;
             double nextDistance = Math.hypot(aimX - launcherX, aimY - launcherY);
             ShotParameters next = shotTable.get(nextDistance);
             if (next == null) {

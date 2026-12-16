@@ -177,7 +177,7 @@ public abstract class BioBuzzAllianceTurretTeleOp extends NextOpMode {
                 LAUNCHER_LEFT_OFFSET_INCHES
         );
 
-        // Update Turret tracking every loop
+        // Update Turret & Hood tracking every loop
         bioBuzzTurret.update(solution);
 
         boolean trigger = (gamepad1.left_trigger > 0.2) || gamepad1.left_trigger_pressed;
