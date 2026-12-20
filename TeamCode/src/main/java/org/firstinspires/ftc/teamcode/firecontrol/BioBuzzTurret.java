@@ -1,5 +1,5 @@
 /*
- * BioBuzzTurret.java - Dual-Servo Turret tracker integrated with BioBuzz Fire Control
+ * BioBuzzTurret.java - 360-Degree Servo Turret tracker integrated with BioBuzz Fire Control
  *
  * MIT License, Copyright (c) 2026 FRC Team 5962 perSEVERE / FTC BioBuzz
  */
@@ -16,13 +16,14 @@ import com.qualcomm.robotcore.util.Range;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 
 /**
- * Dynamic turret tracker integrated with BioBuzz Fire Control.
+ * Dynamic 360-degree servo turret tracker integrated with BioBuzz Fire Control.
  * Tracks a field-relative goal direction (or virtual goal), applies feedforward to counter robot rotation (-omega),
  * compensates for loop/feeder latency, and commands turret servos, hood servo, and RPM every loop.
  */
 public class BioBuzzTurret {
+
     // Configurable PID gains for turret tracking
-    public static double P = 30.0; // Proportional gain
+    public static double P = 2.0; // Proportional gain
     public static double I = 0.0;  // Integral gain
     public static double D = 0.5;  // Derivative gain
 
@@ -30,28 +31,30 @@ public class BioBuzzTurret {
     public static double kP = P;
     public static double kI = I;
     public static double kD = D;
+
     public static double MAX_INTEGRAL = 50.0; // Anti-windup limit for integral term
 
-    // Calibration: relative turret angle -> servo position
-    // -90 deg -> 0.13, -45 deg -> 0.33, 0 deg -> 0.53, +45 deg -> 0.69, +90 deg -> 0.93.
-    public static final double MIN_DEG = -90.0, MAX_DEG = 90.0; // Safe turret travel limits
-    public static final double SERVO_MIN_POS = 0.13; // Servo command at MIN_DEG (-90 deg)
-    public static final double SERVO_CENTER_POS = 0.53; // Servo command when aimed straight forward (0 deg)
-    public static final double SERVO_MAX_POS = 0.93; // Servo command at MAX_DEG (+90 deg)
+    // 360 Degree Travel Limits & Servo Calibration (Front = 0.53 at 0 deg relative)
+    public static final double MIN_DEG = -180.0, MAX_DEG = 180.0; // 360-degree safe travel limits
+    public static final double SERVO_MIN_POS = 0.00;    // Servo position at MIN_DEG (-180 deg / Back)
+    public static final double SERVO_CENTER_POS = 0.53; // Servo position when aimed straight forward (0 deg / Front)
+    public static final double SERVO_MAX_POS = 1.00;    // Servo position at MAX_DEG (+180 deg / Back)
 
     private static final InterpolatingDoubleTreeMap SERVO_LUT = new InterpolatingDoubleTreeMap();
     static {
-        SERVO_LUT.put(-90.0, 0.13);
-        SERVO_LUT.put(-45.0, 0.33);
-        SERVO_LUT.put(0.0, 0.53);
-        SERVO_LUT.put(45.0, 0.69);
-        SERVO_LUT.put(90.0, 0.93);
+        SERVO_LUT.put(-180.0, 0.00); // 270 deg Pedro (Facing Back)
+        SERVO_LUT.put(-90.0,  0.27); // 0 deg Pedro (Facing Left)
+        SERVO_LUT.put(-45.0,  0.40); // 45 deg Pedro
+        SERVO_LUT.put(0.0,    0.53); // 90 deg Pedro (Facing Goal in front)
+        SERVO_LUT.put(45.0,   0.66); // 135 deg Pedro
+        SERVO_LUT.put(90.0,   0.79); // 180 deg Pedro (Facing Right)
+        SERVO_LUT.put(180.0,  0.00); // 270 deg Pedro (Facing Back)
     }
 
-    public static final double TURRET_SIGN = -1; // Flip between -1 and +1 if tracking direction is reversed
-    public static final double ZERO_OFFSET_DEG = 0; // Corrects turret-forward alignment
-    public static final double OMEGA_ALPHA = 0.4; // Heading-rate filter (0..1)
-    public static final double VEL_ALPHA = 0.4; // X/Y velocity filter (0..1)
+    public static double TURRET_SIGN = -1.0; // Positive relative angle increases servo position toward 0.79
+    public static double ZERO_OFFSET_DEG = 0.0; // Corrects turret-forward alignment
+    public static double OMEGA_ALPHA = 0.4; // Heading-rate filter (0..1)
+    public static double VEL_ALPHA = 0.4; // X/Y velocity filter (0..1)
 
     private Servo turretServo1;
     private Servo turretServo2;
@@ -69,6 +72,8 @@ public class BioBuzzTurret {
     private double desiredDeg = 0;
     private double currentDeg = 0;
     private double targetDeg = 0;
+    private double errorDeg = 0;
+    private double servoPos = SERVO_CENTER_POS;
     private double targetHoodPos = 0.0;
 
     // Internal PID state
@@ -82,7 +87,7 @@ public class BioBuzzTurret {
         this.goalSelector = goalSelector;
         this.fireControl = new BioBuzzFireControl();
 
-        turretServo1 = getServoWithFallback(hardwareMap, "turret1", "turretleft", "turretLeft");
+        turretServo1 = getServoWithFallback(hardwareMap, "turret", "turret1", "turretleft", "turretLeft");
         turretServo2 = getServoWithFallback(hardwareMap, "turret2", "turretright", "turretRight");
         hoodServo = getServoWithFallback(hardwareMap, "hood");
 
@@ -197,15 +202,28 @@ public class BioBuzzTurret {
 
         double relDeg = Math.toDegrees(AngleUnit.normalizeRadians(targetFieldHeading - hp));
         desiredDeg = AngleUnit.normalizeDegrees(TURRET_SIGN * (relDeg - ZERO_OFFSET_DEG));
-        targetDeg = Range.clip(desiredDeg, MIN_DEG, MAX_DEG);
+
+        // Equivalent 360-degree angle within [MIN_DEG, MAX_DEG] closest to current position
+        targetDeg = Double.NaN;
+        double bestDist = Double.MAX_VALUE;
+        for (int k = -2; k <= 2; k++) {
+            double cand = desiredDeg + 360.0 * k;
+            if (cand < MIN_DEG || cand > MAX_DEG) continue;
+            double dist = Math.abs(cand - currentDeg);
+            if (dist < bestDist) {
+                bestDist = dist;
+                targetDeg = cand;
+            }
+        }
+        if (Double.isNaN(targetDeg)) {
+            targetDeg = Range.clip(desiredDeg, MIN_DEG, MAX_DEG);
+            ffRate = 0;
+        }
 
         // Synchronize and retrieve active PID gains
         double activeP = getP();
         double activeI = getI();
         double activeD = getD();
-        P = kP = activeP;
-        I = kI = activeI;
-        D = kD = activeD;
 
         if (activeP == 0 && activeI == 0 && activeD == 0) {
             // Direct position assignment fallback if PID gains are all zero
@@ -213,34 +231,33 @@ public class BioBuzzTurret {
             pidOutput = 0;
         } else {
             double dtSeconds = Math.min(dt, 0.1);
-            double error = AngleUnit.normalizeDegrees(targetDeg - currentDeg);
+            errorDeg = AngleUnit.normalizeDegrees(targetDeg - currentDeg);
 
             if (dtSeconds > 0) {
-                double rawErrorChange = error - lastError;
+                double rawErrorChange = errorDeg - lastError;
                 double normErrorChange = AngleUnit.normalizeDegrees(rawErrorChange);
 
-                integral += error * dtSeconds;
+                integral += errorDeg * dtSeconds;
                 integral = Range.clip(integral, -MAX_INTEGRAL, MAX_INTEGRAL);
 
                 lastDerivative = normErrorChange / dtSeconds;
             } else {
                 lastDerivative = 0;
             }
-            lastError = error;
+            lastError = errorDeg;
 
-            pidOutput = activeP * error + activeI * integral + activeD * lastDerivative;
+            pidOutput = activeP * errorDeg + activeI * integral + activeD * lastDerivative;
 
             // Combine PID output with turret rotation feedforward (ffRate)
             currentDeg = Range.clip(currentDeg + (pidOutput + ffRate) * dtSeconds, MIN_DEG, MAX_DEG);
         }
 
-        // Interpolate position using the multi-point calibration lookup table.
+        // Interpolate position using the multi-point 360-degree calibration lookup table.
         Double lutPos = SERVO_LUT.get(currentDeg);
-        double servoPos = (lutPos != null) ? lutPos : SERVO_CENTER_POS;
-        servoPos = Range.clip(servoPos, SERVO_MIN_POS, SERVO_MAX_POS);
+        servoPos = (lutPos != null) ? lutPos : SERVO_CENTER_POS;
+        servoPos = Range.clip(servoPos, 0.0, 1.0);
 
-        // Match TurretTuner: both servos use FORWARD direction and receive
-        // the same commanded position so the paired mechanism stays synchronized.
+        // Command active turret servos
         if (turretServo1 != null) {
             turretServo1.setPosition(servoPos);
         }
@@ -254,6 +271,7 @@ public class BioBuzzTurret {
     public double getTargetDeg()  { return targetDeg; }
     public double getErrorDeg()   { return targetDeg - currentDeg; }
     public double getPidOutput()  { return pidOutput; }
+    public double getServoPosition() { return servoPos; }
     public double getIntegral()   { return integral; }
     public double getDerivative() { return lastDerivative; }
     public double getFeedforwardDegPerSec() { return ffRate; }

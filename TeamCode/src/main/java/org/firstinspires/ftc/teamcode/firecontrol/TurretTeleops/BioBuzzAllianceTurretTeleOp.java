@@ -17,6 +17,7 @@ import org.firstinspires.ftc.teamcode.Season.Auto.pedro.Constants;
 import org.firstinspires.ftc.teamcode.Season.Subsystems.TuffBot.Robot.ProtoBot;
 import org.firstinspires.ftc.teamcode.Season.TeleOp.PoseStorage;
 import org.firstinspires.ftc.teamcode.firecontrol.BioBuzzFireControl;
+import org.firstinspires.ftc.teamcode.firecontrol.BioBuzzFlywheelShooter;
 import org.firstinspires.ftc.teamcode.firecontrol.BioBuzzGoalSelector;
 import org.firstinspires.ftc.teamcode.firecontrol.BioBuzzTurret;
 import org.firstinspires.ftc.teamcode.firecontrol.ShotCalculator;
@@ -57,6 +58,7 @@ public abstract class BioBuzzAllianceTurretTeleOp extends NextOpMode {
     private BioBuzzFireControl fireControl;
     private BioBuzzGoalSelector goalSelector;
     private BioBuzzTurret bioBuzzTurret;
+    private BioBuzzFlywheelShooter bioBuzzFlywheelShooter;
 
     private boolean initialized = false;
     private boolean lastTrigger;
@@ -99,6 +101,10 @@ public abstract class BioBuzzAllianceTurretTeleOp extends NextOpMode {
         fireControl = new BioBuzzFireControl(calculator);
         goalSelector = new BioBuzzGoalSelector();
         goalSelector.setAlliance(alliance);
+
+        bioBuzzFlywheelShooter = new BioBuzzFlywheelShooter();
+        bioBuzzFlywheelShooter.init(hardwareMap, follower, goalSelector);
+        bioBuzzFlywheelShooter.setFireControl(fireControl);
 
         bioBuzzTurret = new BioBuzzTurret();
         bioBuzzTurret.init(hardwareMap, follower, goalSelector);
@@ -177,7 +183,8 @@ public abstract class BioBuzzAllianceTurretTeleOp extends NextOpMode {
                 LAUNCHER_LEFT_OFFSET_INCHES
         );
 
-        // Update Turret & Hood tracking every loop
+        // Update Flywheel Shooter & Turret SOTM tracking every loop
+        bioBuzzFlywheelShooter.update(solution);
         bioBuzzTurret.update(solution);
 
         boolean trigger = (gamepad1.left_trigger > 0.2) || gamepad1.left_trigger_pressed;
@@ -201,6 +208,7 @@ public abstract class BioBuzzAllianceTurretTeleOp extends NextOpMode {
 
         boolean shooterTrigger = (gamepad1.right_trigger > 0.2) || gamepad1.right_trigger_pressed;
         if (shooterTrigger != lastShooterTrigger) {
+            bioBuzzFlywheelShooter.setSpinning(shooterTrigger).schedule();
             robot.shooter.setSpinning(shooterTrigger).schedule();
             lastShooterTrigger = shooterTrigger;
         }

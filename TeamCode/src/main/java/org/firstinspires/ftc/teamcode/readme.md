@@ -39,3 +39,13 @@ Use matching Java package declarations when creating files in a directory. Prefe
 `Season/Subsystems/TuffBot/Robot/ProtoBot.java` composes the robot mechanisms. The current competition mechanisms are in `Season/Subsystems/TuffBot/Subsystems/comp1`; `preseason` contains earlier versions. Autonomous and TeleOp OpModes initialize the robot through this composition.
 
 The FTC SDK samples live separately in the `FtcRobotController` module. Keep team robot code in `TeamCode`.
+
+## Current comp1 flywheel and hood tuning
+
+These values describe the current competition mechanisms under `Season/Subsystems/TuffBot/Subsystems/comp1` and are separate from the `firecontrol` package's shot-table hood positions.
+
+- **Flywheel motor direction:** `FlywheelShooter.LEFT_SIGN = 1` and `RIGHT_SIGN = -1`. The signs are intentionally opposite for the installed motor orientations. If one wheel fights the other, verify the motor wiring and direction on blocks before changing these constants.
+- **Hood presets:** `HoodGate.HOOD_UP = 0.29` and `HOOD_DOWN = 0.34`. In this mechanism, the UP preset has the lower servo position. These are calibrated preset positions, not the firecontrol shot-table's `0.0`–`0.35` hood mapping.
+- **Hood velocity compensation:** `HoodGate` shifts from the selected preset based on flywheel speed dip. Tune `HOOD_COMP_GAIN`, `HOOD_COMP_MAX`, and the smoothing time constants only after confirming the flywheel RPM reading and stationary hood presets. Check the linkage’s safe travel before increasing compensation limits.
+
+When changing these calibrations, update this guide and verify the mechanism at low power before feeding game pieces.

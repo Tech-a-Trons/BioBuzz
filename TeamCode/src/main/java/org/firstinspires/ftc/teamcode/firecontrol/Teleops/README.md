@@ -7,6 +7,7 @@ Official alliance TeleOp OpModes for FTC BioBuzz integrated with Shoot-On-The-Mo
 - **`BioBuzzBlueFireControlTeleOp.java`**: Blue Alliance TeleOp (`"Blue Alliance FireControl TeleOp"`).
 - **`BioBuzzRedFireControlTeleOp.java`**: Red Alliance TeleOp (`"Red Alliance FireControl TeleOp"`).
 - **`BioBuzzAllianceFireControlTeleOp.java`**: Abstract base TeleOp with single-controller bindings and SOTM auto-aiming.
+- **`BioBuzzFlywheelTuner.java`**: Interactive tuning OpMode (`"Fire Control Flywheel Distance Tuner"`) for multi-location field calibration, live $k_P$ adjustment, and automatic $m \cdot \text{distance} + b$ model fitting. See [FLYWHEEL_TUNER_README.md](FLYWHEEL_TUNER_README.md).
 
 ---
 
@@ -71,14 +72,20 @@ double hoodServoPos = MathUtil.clamp(fraction * 0.35, 0.0, 0.35);
 ---
 
 ### 4. Shoot-On-The-Move (SOTM) Motion & Latency
-In `BioBuzzAllianceFireControlTeleOp.java` `setup()`:
-```java
-ShotCalculator.Config config = new ShotCalculator.Config();
-config.phaseDelayMs = 30.0;    // Vision/Pose latency compensation (ms)
-config.sotmDragCoeff = 0.006;  // Horizontal velocity drag decay
+`BioBuzzFireControl` estimates field-relative velocity from consecutive Pedro Pathing poses. It predicts the virtual goal using launcher velocity and refines time of flight, range, RPM, and hood position for up to three passes each loop:
+
+```text
+virtualGoal = goal - launcherVelocity * (timeOfFlight + latency)
 ```
-- **Strafing Drift (Lateral SOTM)**: Strafe side-to-side while firing. If shots lag behind travel direction, increase `phaseDelayMs` (e.g., to `45.0` ms).
-- **Longitudinal Drag (Driving Away/Toward)**: Drive away from goal while firing. If shots land short, increase `sotmDragCoeff` (e.g., to `0.009`).
+
+Tune `BioBuzzFireControl.LOOP_AND_FEEDER_LATENCY_SECONDS` in `BioBuzzFireControl.java`. It defaults to `0.32 s`, based on roughly 70 ms of loop/pipeline delay plus the 250 ms gate/feed delay.
+
+- **Shots trail while driving or strafing**: Increase latency a little.
+- **Shots lead the direction of travel**: Decrease latency a little.
+- Test in both directions at a steady speed. If the result differs by direction, check odometry axes, signs, and velocity estimates before changing latency.
+- Verify stationary shots first. The velocity estimate needs consecutive valid pose samples, and invalid/stale samples can briefly invalidate the solution.
+
+The flywheel mechanism recalculates its RPM target each periodic loop. The active shot table, launcher offset, hood mapping, and latency all affect the result; tune one at a time.
 
 ---
 

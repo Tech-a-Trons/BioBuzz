@@ -36,7 +36,7 @@ public final class ShotLUT {
         double maxDist = 120.0; // Far end of the calibrated hood mapping (inches)
 
         for (double distInches = 20.0; distInches <= 120.0; distInches += 5.0) {
-            double rpm = Math.max(800.0, Math.min(1150.0, slope * distInches + intercept));
+            double rpm = Math.max(800.0, Math.min(1550.0, slope * distInches + intercept));
 
             // Map distance: 20" -> 0.0 (UP, high arc), 120" -> 0.35 (DOWN, straight shot)
             double frac = (distInches - minDist) / (maxDist - minDist);

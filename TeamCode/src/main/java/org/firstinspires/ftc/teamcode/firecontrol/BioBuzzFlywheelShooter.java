@@ -1,5 +1,5 @@
 /*
- * BioBuzzFlywheelShooter.java - Flywheel Shooter integrated with BioBuzz Fire Control
+ * BioBuzzFlywheelShooter.java - Dual-Motor Flywheel Shooter integrated with BioBuzz Fire Control SOTM
  *
  * MIT License, Copyright (c) 2026 FRC Team 5962 perSEVERE / FTC BioBuzz
  */
@@ -21,26 +21,33 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import dev.nextftc.robot.Mechanism;
 
 /**
- * Runs the two flywheel motors from a distance-based RPM target, with voltage compensation
- * and encoder feedback. The Mechanism periodic callback owns the update loop.
+ * Runs the two flywheel motors (outtakeleft and outtakeright) from an SOTM distance-based RPM target,
+ * with voltage compensation and encoder feedback.
  */
 public class BioBuzzFlywheelShooter implements Mechanism {
-    private static final double kS = 0.1; // Base power to overcome static friction; tune for flywheel startup
-    private static final double kV = 0.000027; // Feedforward power per target degree/second
-    private static final double kP = 0.000089; // Feedback power per degree/second of velocity error
+    public static double kS = 0.1; // Base power to overcome static friction; tune for flywheel startup
+    public static double kV = 0.0004; // Feedforward power per target degree/second
+    public static double kP = 0.000089; // Feedback power per degree/second of velocity error
+
+    public void setKp(double kp) { kP = kp; }
+    public void setKv(double kv) { kV = kv; }
+    public void setKs(double ks) { kS = ks; }
+    public double getKp() { return kP; }
+    public double getKv() { return kV; }
+    public double getKs() { return kS; }
 
     private static final double REF_VOLTAGE = 12.6; // Voltage where the RPM lookup needs no correction
     private static final double RPM_PER_VOLT = -30; // RPM correction per volt away from REF_VOLTAGE
     private static final double VOLTAGE_READ_PERIOD = 1.0; // Battery voltage refresh interval (seconds)
 
     private static final double ABS_MIN_RPM = 850; // Lowest permitted flywheel target
-    private static final double ABS_MAX_RPM = 1150; // Highest permitted flywheel target
-    private static final double DEFAULT_RPM = 1050; // Fallback target when no valid shot solution is available
+    private static final double ABS_MAX_RPM = 1550; // Highest permitted flywheel target
+    private static final double DEFAULT_RPM = 1350; // Fallback target when no valid shot solution is available
     private static final double DEG_PER_SEC_PER_RPM = 6.0; // Convert motor encoder degrees/second to RPM
 
     private static final double VELOCITY_SCALE = 1.0; // Scale encoder velocity if the encoder reports a geared value
-    private static final double LEFT_SIGN = -1; // Reverse left motor power so both wheels launch in the same direction
-    private static final double RIGHT_SIGN = 1; // Forward power sign for the right motor
+    private static final double LEFT_SIGN = -1; // Direction sign for left outtake motor
+    private static final double RIGHT_SIGN = 1; // Direction sign for right outtake motor
 
     private DcMotorEx motorLeft;
     private DcMotorEx motorRight;
@@ -55,6 +62,7 @@ public class BioBuzzFlywheelShooter implements Mechanism {
     private final ElapsedTime loopTimer = new ElapsedTime();
     private double voltage = REF_VOLTAGE;
 
+    private Double manualTargetRpm;
     private double targetRpm = DEFAULT_RPM, currentRpm = 0, rawDegPerSec = 0, power = 0;
 
     public void init(HardwareMap hardwareMap, Follower follower, BioBuzzGoalSelector goalSelector) {
@@ -62,14 +70,20 @@ public class BioBuzzFlywheelShooter implements Mechanism {
         this.goalSelector = goalSelector;
         this.fireControl = new BioBuzzFireControl();
 
-        motorLeft = hardwareMap.get(DcMotorEx.class, "outtakeleft");
-        motorLeft.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
-        motorLeft.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        motorLeft.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        motorLeft = getMotorWithFallback(hardwareMap, "outtakeleft", "outtakeLeft", "outtake1", "outtake");
+        motorRight = getMotorWithFallback(hardwareMap, "outtakeright", "outtakeRight", "outtake2");
 
-        motorRight = hardwareMap.get(DcMotorEx.class, "outtakeright");
-        motorRight.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        motorRight.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        if (motorLeft != null) {
+            try { motorLeft.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER); } catch (Exception ignored) {}
+            motorLeft.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+            motorLeft.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        }
+
+        if (motorRight != null) {
+            try { motorRight.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER); } catch (Exception ignored) {}
+            motorRight.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+            motorRight.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        }
 
         if (hardwareMap.voltageSensor.iterator().hasNext()) {
             voltageSensor = hardwareMap.voltageSensor.iterator().next();
@@ -79,8 +93,30 @@ public class BioBuzzFlywheelShooter implements Mechanism {
         loopTimer.reset();
     }
 
+    private DcMotorEx getMotorWithFallback(HardwareMap hwMap, String... names) {
+        for (String name : names) {
+            try {
+                DcMotorEx m = hwMap.get(DcMotorEx.class, name);
+                if (m != null) return m;
+            } catch (Exception ignored) {}
+        }
+        return null;
+    }
+
     public void setFireControl(BioBuzzFireControl fireControl) {
         this.fireControl = fireControl;
+    }
+
+    /** Sets a manual base RPM target. Voltage compensation and safety limits still apply. */
+    public double setManualTargetRpm(double rpm) {
+        if (!Double.isFinite(rpm)) throw new IllegalArgumentException("rpm must be finite");
+        manualTargetRpm = Range.clip(rpm, ABS_MIN_RPM, ABS_MAX_RPM);
+        return manualTargetRpm;
+    }
+
+    /** Returns target selection to automatic fire-control RPM calculation. */
+    public void clearManualTargetRpm() {
+        manualTargetRpm = null;
     }
 
     public Command setSpinning(boolean on) {
@@ -98,13 +134,24 @@ public class BioBuzzFlywheelShooter implements Mechanism {
     @Override
     public void periodic() {
         Mechanism.super.periodic();
-        update();
+        update(null);
     }
 
-    private void update() {
-        if (motorLeft == null || motorRight == null) return;
+    public void update() {
+        update(null);
+    }
 
-        rawDegPerSec = motorLeft.getVelocity(AngleUnit.DEGREES) * VELOCITY_SCALE;
+    public void update(BioBuzzFireControl.Solution providedSolution) {
+        if (motorLeft == null && motorRight == null) return;
+
+        double velocityDegPerSec = 0;
+        if (motorLeft != null) {
+            velocityDegPerSec = motorLeft.getVelocity(AngleUnit.DEGREES);
+        } else {
+            velocityDegPerSec = motorRight.getVelocity(AngleUnit.DEGREES);
+        }
+
+        rawDegPerSec = velocityDegPerSec * VELOCITY_SCALE;
         double currentDegPerSec = Math.abs(rawDegPerSec);
         currentRpm = currentDegPerSec / DEG_PER_SEC_PER_RPM;
 
@@ -117,22 +164,28 @@ public class BioBuzzFlywheelShooter implements Mechanism {
         double dt = loopTimer.seconds();
         loopTimer.reset();
 
-        Pose pose = follower == null ? null : follower.pose();
         double calculatedRpm = DEFAULT_RPM;
 
-        if (pose != null && Double.isFinite(pose.x()) && Double.isFinite(pose.y())) {
-            double goalX = (goalSelector != null) ? goalSelector.x() : 58.0;
-            double goalY = (goalSelector != null) ? goalSelector.y() : 82.0;
+        if (manualTargetRpm != null) {
+            calculatedRpm = manualTargetRpm;
+        } else if (providedSolution != null && providedSolution.isValid()) {
+            calculatedRpm = providedSolution.rpm();
+        } else {
+            Pose pose = follower == null ? null : follower.pose();
+            if (pose != null && Double.isFinite(pose.x()) && Double.isFinite(pose.y())) {
+                double goalX = (goalSelector != null) ? goalSelector.x() : 58.0;
+                double goalY = (goalSelector != null) ? goalSelector.y() : 82.0;
 
-            BioBuzzFireControl.Solution solution = fireControl.calculate(
-                    pose, dt, goalX, goalY, 8.0, 0.0
-            );
+                BioBuzzFireControl.Solution solution = (fireControl != null) ? fireControl.calculate(
+                        pose, dt, goalX, goalY, 8.0, 0.0
+                ) : null;
 
-            if (solution.isValid()) {
-                calculatedRpm = solution.rpm();
-            } else {
-                double dist = Math.hypot(goalX - pose.x(), goalY - pose.y());
-                calculatedRpm = 2.66667 * dist + 871.49;
+                if (solution != null && solution.isValid()) {
+                    calculatedRpm = solution.rpm();
+                } else {
+                    double dist = Math.hypot(goalX - pose.x(), goalY - pose.y());
+                    calculatedRpm = 2.66667 * dist + 871.49;
+                }
             }
         }
 
@@ -149,8 +202,8 @@ public class BioBuzzFlywheelShooter implements Mechanism {
 
     private void write(double p) {
         if (Math.abs(p - lastWritten) > 0.002 || (p == 0 && lastWritten != 0)) {
-            motorLeft.setPower(LEFT_SIGN * p);
-            motorRight.setPower(RIGHT_SIGN * p);
+            if (motorLeft != null) motorLeft.setPower(LEFT_SIGN * p);
+            if (motorRight != null) motorRight.setPower(RIGHT_SIGN * p);
             lastWritten = p;
         }
     }
