@@ -17,6 +17,8 @@ import org.firstinspires.ftc.teamcode.Season.Auto.pedro.Constants;
 import org.firstinspires.ftc.teamcode.Season.Subsystems.TuffBot.Subsystems.comp1.Drivetrain;
 import org.firstinspires.ftc.teamcode.firecontrol.BioBuzzFlywheelShooter;
 import org.firstinspires.ftc.teamcode.firecontrol.BioBuzzGoalSelector;
+import org.firstinspires.ftc.teamcode.firecontrol.ShotLUT;
+import org.firstinspires.ftc.teamcode.firecontrol.ShotParameters;
 
 /**
  * Diagnostic & Calibration OpMode with live Pedro Pathing driving to tune Flywheel RPM,
@@ -26,7 +28,7 @@ import org.firstinspires.ftc.teamcode.firecontrol.BioBuzzGoalSelector;
  * - Left Stick: Drive robot (Translate Forward/Backward & Strafe Left/Right)
  * - Right Stick X: Turn robot (Rotate Left/Right)
  * - Right Trigger (hold): Spin flywheel at target RPM
- * - Left Trigger (hold): Feed sample into flywheel (open gate + run intake/transfer)
+ * - Left Trigger (hold): Feed sample only while on the selected CELL's field half
  * - D-Pad Up / Down: Adjust target RPM (±25 RPM coarse)
  * - D-Pad Right / Left: Adjust target RPM (±5 RPM fine)
  * - Right Bumper / Left Bumper: Adjust kP feedback gain (±0.000005)
@@ -37,6 +39,8 @@ import org.firstinspires.ftc.teamcode.firecontrol.BioBuzzGoalSelector;
  */
 @TeleOp(name = "Fire Control Flywheel Distance Tuner")
 public class BioBuzzFlywheelTuner extends LinearOpMode {
+    private static final double LAUNCHER_FORWARD_OFFSET_INCHES = -1.43995; // -36.574625 mm
+    private static final double LAUNCHER_LEFT_OFFSET_INCHES = 0.0;
 
     private BioBuzzFlywheelShooter shooter;
     private Drivetrain drivetrain;
@@ -51,6 +55,7 @@ public class BioBuzzFlywheelTuner extends LinearOpMode {
         Follower follower = Constants.create(hardwareMap);
         goalSelector = new BioBuzzGoalSelector();
         goalSelector.setAlliance("BLUE");
+        ShotLUT simulationLut = ShotLUT.createBioBuzzDefaultTable();
 
         drivetrain = new Drivetrain();
         drivetrain.init(hardwareMap);
@@ -71,7 +76,7 @@ public class BioBuzzFlywheelTuner extends LinearOpMode {
 
         boolean lastUp = false, lastDown = false, lastRight = false, lastLeft = false;
         boolean lastRB = false, lastLB = false;
-        boolean lastA = false, lastB = false, lastX = false, lastY = false;
+        boolean lastA = false, lastB = false, lastX = false, lastY = false, lastBack = false;
         boolean lastSpinShooter = false;
 
         telemetry.addLine("=== Pedro Pathing Drive & Flywheel Tuner ===");
@@ -79,7 +84,8 @@ public class BioBuzzFlywheelTuner extends LinearOpMode {
         telemetry.addLine("Right Trigger: Spin Flywheel | Left Trigger: Feed Test Sample");
         telemetry.addLine("D-Pad Up/Down: ±25 RPM | Right/Left: ±5 RPM");
         telemetry.addLine("R1/L1 Bumpers: Adjust kP Gain");
-        telemetry.addLine("A: Save Point 1 | B: Save Point 2 | X: Reset | Y: Reset RPM");
+        telemetry.addLine("A: Save Point 1 | B: Save Point 2 | X: Clear | Y: Reset RPM");
+        telemetry.addLine("Back: Toggle which CELL is facing up");
         telemetry.update();
 
         waitForStart();
@@ -87,7 +93,9 @@ public class BioBuzzFlywheelTuner extends LinearOpMode {
         while (opModeIsActive()) {
             follower.update();
             Pose pose = follower.pose();
-            goalSelector.update(pose.y());
+            boolean back = gamepad1.back;
+            if (back && !lastBack) goalSelector.toggleUpperCellUp();
+            lastBack = back;
 
             // 1. Live Pedro Pathing Mecanum Drivetrain Control
             double fwd = -gamepad1.left_stick_y;
@@ -95,7 +103,13 @@ public class BioBuzzFlywheelTuner extends LinearOpMode {
             double rot = gamepad1.right_stick_x;
             drivetrain.drive(fwd, str, rot);
 
-            double distInches = Math.hypot(goalSelector.x() - pose.x(), goalSelector.y() - pose.y());
+            double launcherX = pose.x()
+                    + LAUNCHER_FORWARD_OFFSET_INCHES * Math.cos(pose.heading())
+                    - LAUNCHER_LEFT_OFFSET_INCHES * Math.sin(pose.heading());
+            double launcherY = pose.y()
+                    + LAUNCHER_FORWARD_OFFSET_INCHES * Math.sin(pose.heading())
+                    + LAUNCHER_LEFT_OFFSET_INCHES * Math.cos(pose.heading());
+            double distInches = Math.hypot(goalSelector.x() - launcherX, goalSelector.y() - launcherY);
 
             // 2. Edge-Triggered RPM Adjustments
             boolean up = gamepad1.dpad_up;
@@ -152,7 +166,8 @@ public class BioBuzzFlywheelTuner extends LinearOpMode {
             shooter.update();
 
             // Trigger Flywheel & Test Feeding Control
-            boolean feedRing = gamepad1.left_trigger > 0.2;
+            boolean feedRequested = gamepad1.left_trigger > 0.2;
+            boolean feedRing = feedRequested && goalSelector.isRobotOnSelectedCellSide(pose.y());
             if (gate != null) gate.setPosition(feedRing ? 0.0 : 0.25);
             if (intake != null) intake.setPower(feedRing ? 1.0 : 0.0);
             if (transfer != null) transfer.setPower(feedRing ? -1.0 : 0.0);
@@ -165,16 +180,26 @@ public class BioBuzzFlywheelTuner extends LinearOpMode {
 
             telemetry.addData("Shooter Status", spinShooter ? "SPINNING" : "STOPPED");
             telemetry.addData("Requested RPM", "%.1f", targetRpm);
-            telemetry.addData("Target RPM (voltage compensated)", "%.1f", effectiveTargetRpm);
+            telemetry.addData("Target RPM", "%.1f", effectiveTargetRpm);
             telemetry.addData("Current RPM", "%.1f", currentRpm);
             telemetry.addData("RPM Error", "%+.1f", errorRpm);
             telemetry.addData("Raw Velocity (deg/s)", "%.1f", rawVel);
             telemetry.addData("Active kP", "%.6f", activeKp);
-            telemetry.addData("Motor Power", "%.3f", shooter.getPower());
+            telemetry.addData("Motor Power (voltage compensated)", "%.3f", shooter.getPower());
+            telemetry.addData("Active kV", "%.6f", shooter.getKv());
             telemetry.addData("Battery Voltage", "%.2f V", shooter.getVoltage());
             telemetry.addData("Current Pose", "X=%.1f in, Y=%.1f in, Heading=%.1f deg",
                     pose.x(), pose.y(), Math.toDegrees(pose.heading()));
-            telemetry.addData("Distance to Goal", "%.1f in", distInches);
+            telemetry.addData("Selected CELL", goalSelector.selectedCellLabel());
+            telemetry.addData("Feed interlock", goalSelector.isRobotOnSelectedCellSide(pose.y()) ? "ready" : "blocked: wrong field side");
+            telemetry.addData("Launcher distance from goal", "%.1f in", distInches);
+            if (distInches >= 20.0 && distInches <= 110.0) {
+                ShotParameters simulatedShot = simulationLut.get(distInches);
+                telemetry.addData("Simulated shot at distance", "%.0f RPM | hood %.3f",
+                        simulatedShot.rpm(), simulatedShot.hoodPosition());
+            } else {
+                telemetry.addData("Simulated shot at distance", "outside 20-110 in LUT range");
+            }
 
             telemetry.addLine("\n--- Saved Pedro Pathing Calibration Points ---");
             if (pose1 != null) {

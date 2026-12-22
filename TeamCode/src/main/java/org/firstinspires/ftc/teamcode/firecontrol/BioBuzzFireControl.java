@@ -11,18 +11,12 @@ import com.pedropathing.math.Pose;
 /**
  * Solves a BioBuzz shot using Pedro pose samples and a calibrated shot table or ShotCalculator.
  *
- * <p>Pedro coordinates and launcher offsets are in <b>inches</b> (0..141.5 field span);
+ * <p>Pedro coordinates and launcher offsets are in <b>inches</b> in the configured field frame;
  * angles are in <b>radians</b>. Call calculate once per loop after updating the Follower.
  */
 public final class BioBuzzFireControl {
 
-    // Goal centers in Pedro field coordinates (inches); update these if goal locations change.
-    public static final Translation2d RED_GOAL_UPPER  = new Translation2d(57.65, 86.69); // Red goal above midfield
-    public static final Translation2d RED_GOAL_LOWER  = new Translation2d(57.26, 59.94); // Red goal below midfield
-    public static final Translation2d BLUE_GOAL_UPPER = new Translation2d(83.53, 83.10); // Blue goal above midfield
-    public static final Translation2d BLUE_GOAL_LOWER = new Translation2d(83.62, 52.67); // Blue goal below midfield
-
-    public static final double MID_FIELD_Y = 70.75; // Y coordinate used to choose the upper/lower goal (inches)
+    // Coordinates live in BioBuzzGoalSelector so every fire-control path uses the same target set.
 
     private static final double VELOCITY_FILTER = 0.4; // Smoothing weight for each new measured velocity sample (0..1)
     private static final double MAX_SAMPLE_DT_SECONDS = 0.1; // Ignore velocity estimates from loop gaps longer than this
@@ -92,15 +86,12 @@ public final class BioBuzzFireControl {
         return shotCalculator;
     }
 
-    /**
-     * Gets the active alliance goal location (in inches) based on alliance color and robot Y coordinate.
-     */
-    public static Translation2d getGoalPosition(boolean isRedAlliance, double robotY) {
-        if (isRedAlliance) {
-            return robotY >= MID_FIELD_Y ? RED_GOAL_UPPER : RED_GOAL_LOWER;
-        } else {
-            return robotY >= MID_FIELD_Y ? BLUE_GOAL_UPPER : BLUE_GOAL_LOWER;
-        }
+    /** Gets the explicitly selected upward-facing alliance CELL target (in inches). */
+    public static Translation2d getGoalPosition(boolean isRedAlliance, boolean upperCellUp) {
+        BioBuzzGoalSelector selector = new BioBuzzGoalSelector();
+        selector.setAlliance(isRedAlliance ? "RED" : "BLUE");
+        selector.setUpperCellUp(upperCellUp);
+        return selector.getGoalPosition();
     }
 
     /**
@@ -150,7 +141,7 @@ public final class BioBuzzFireControl {
         if (parameters == null) {
             double calcRpm = shotCalculator.getBaseRPM(distance);
             if (calcRpm <= 0) return Solution.INVALID;
-            parameters = new ShotParameters(calcRpm, shotCalculator.getHoodAngle(distance), shotCalculator.getTimeOfFlight(distance));
+            parameters = new ShotParameters(calcRpm, shotCalculator.getHoodPosition(distance), shotCalculator.getTimeOfFlight(distance));
         }
 
         // Lead the goal by flight time plus measured loop/feeder delay, refining range and
@@ -166,7 +157,7 @@ public final class BioBuzzFireControl {
             if (next == null) {
                 double calcRpm = shotCalculator.getBaseRPM(nextDistance);
                 if (calcRpm <= 0) return Solution.INVALID;
-                next = new ShotParameters(calcRpm, shotCalculator.getHoodAngle(nextDistance), shotCalculator.getTimeOfFlight(nextDistance));
+                next = new ShotParameters(calcRpm, shotCalculator.getHoodPosition(nextDistance), shotCalculator.getTimeOfFlight(nextDistance));
             }
 
             double distanceChange = Math.abs(nextDistance - distance);

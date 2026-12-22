@@ -1,5 +1,7 @@
 # BioBuzz Turret Alliance TeleOps with Fire Control SOTM
 
+For the full system and tuning guide, see the [firecontrol folder README](../README.md).
+
 This folder contains the alliance TeleOp OpModes for FTC BioBuzz equipped with an **aiming turret** integrated with Shoot-On-The-Move (SOTM) **Fire Control**, designed for a **Single PS5 DualSense Controller (Driver 1)**.
 
 ## Included OpModes
@@ -16,11 +18,11 @@ This folder contains the alliance TeleOp OpModes for FTC BioBuzz equipped with a
 - **Turret actuators**: Two servos configured as `turretleft` and `turretright` (aliases `turret1` and `turret2` are also accepted). Both receive the same position command.
 - **Shooter**: Turret-mounted launcher (`BioBuzzTurret` active tracking).
 - **Launcher Offsets**:
-  - `LAUNCHER_FORWARD_OFFSET_INCHES = 0.0` (centered on turret).
+  - `LAUNCHER_FORWARD_OFFSET_INCHES = -1.43995` (-36.574625 mm behind robot center).
   - `LAUNCHER_LEFT_OFFSET_INCHES = 0.0`.
 - **Hood Servo Bounds**:
-  - `0.0` = Hood **ALL THE WAY UP** (High arc for close-range shots at ~20").
-  - `0.35` = Hood **ALL THE WAY DOWN** (Flat trajectory for long-distance shots at ~120").
+  - `0.00` = hood at the **TOP** of travel (95° launch angle).
+  - `0.40` = hood at the **BOTTOM** of travel (60° launch angle).
 
 ---
 
@@ -31,12 +33,11 @@ This folder contains the alliance TeleOp OpModes for FTC BioBuzz equipped with a
 - **Circle (○)**: Repel (`intakeTransfer.repel()`).
 - **R1 Bumper**: Feed slow & close gate.
 - **L1 Bumper**: Stop intake/transfer, close gate & raise flower ramp.
-- **D-Pad Up**: Preset hood UP & raise flower ramp.
-- **D-Pad Down**: Preset hood DOWN & lower flower ramp.
 - **D-Pad Left**: Open hood gate.
 - **D-Pad Right / Options**: Reset alliance starting pose.
-- **L2 Trigger**: Open gate & timed feed (`250ms`).
-- **R2 Trigger**: Hold to spin flywheel & enable **Turret SOTM Tracking**.
+- **Y**: Confirm the upper CELL is up on first press; later presses toggle between upper and lower. Firing remains blocked until the HIVE state is confirmed.
+- **L2 Trigger**: Request gate/feed after 250 ms; feed is blocked if the selected CELL is on the opposite field half or the shot is invalid/over 85°.
+- **R2 Trigger**: Hold to spin flywheel and enable **Turret SOTM Tracking** when the fire interlock is ready.
 - **R3 (Right Stick Click)**: Live RPM Trim **+25 RPM**.
 - **L3 (Left Stick Click)**: Live RPM Trim **-25 RPM**.
 
@@ -60,31 +61,24 @@ Tune `BioBuzzFireControl.LOOP_AND_FEEDER_LATENCY_SECONDS` in `BioBuzzFireControl
 
 Fire control uses live odometry to lead the goal by launcher velocity times time of flight plus latency, and refines the shot distance, RPM, and hood in at most three passes per loop. The flywheel mechanism updates RPM each periodic loop.
 
-### 3. Distance vs. RPM Fit (`ShotLUT.java`)
-In `ShotLUT.java`:
-```java
-double slope = 2.66667;
-double intercept = 871.49;
-```
-- **Shots land short at all distances**: Raise `intercept` (e.g., `871.49` -> `900.0`).
-- **Shots land high at all distances**: Lower `intercept` (e.g., `871.49` -> `840.0`).
-- **Short shots score, but long shots drop short**: Increase `slope` (e.g., `2.66` -> `2.85`).
+### 3. Simulated Shot Table and Hood Mapping (`ShotLUT.java`)
+The current table uses simulator RPM, launch angle, and recalculated flight-time values from 20–110 inches. Its current values range from 2953.53 to 4064.74 RPM; the shooter software limit is 4400 RPM. The `(8)` CSV attachment still matches this existing table; replace it when the requested centered CSV is available.
 
-### 4. Hood Servo Position Bounds
-In `ShotLUT.java`:
+The simulator's launch angle maps linearly to the hood servo command using the CAD endpoints:
 ```java
-double fraction = (distInches - 20.0) / (120.0 - 20.0);
-double hoodServoPos = MathUtil.clamp(fraction * 0.35, 0.0, 0.35);
+double hoodServoPosition = ShotLUT.hoodPositionForLaunchAngle(launchAngleDeg);
 ```
-- **Close shots (20")**: Hood moves toward `0.0` (UP, steep vertical arc).
-- **Far shots (120")**: Hood moves toward `0.35` (DOWN, flat straight trajectory).
+- **95° (top of travel)** maps to servo `0.00`.
+- **60° (bottom of travel)** maps to servo `0.40`.
+- Angles between those endpoints interpolate linearly; values outside the range clamp to `0.00`–`0.40`.
 
-### 5. Shot-On-The-Move (SOTM) Refinement
+
+### 4. Shot-On-The-Move (SOTM) Refinement
 Each loop, fire control uses Pedro pose history to estimate field velocity and predicts a virtual goal using launcher velocity, time of flight, and the shared loop/feed latency. It refines distance, time of flight, RPM, and hood for up to three passes. The turret then tracks the predicted heading while its angular feedforward counters chassis rotation.
 
 For latency tuning steps and troubleshooting motion-direction errors, use the shared `BioBuzzFireControl.LOOP_AND_FEEDER_LATENCY_SECONDS` setting described above. Keep this separate from shot-table and turret PID tuning.
 
-### 6. Live Driver RPM Trim (R3 / L3 Clicks)
+### 5. Live Driver RPM Trim (R3 / L3 Clicks)
 To make adjustments during competition matches without stopping:
 - Click **R3** (Right Stick Click) -> Adds **+25 RPM** trim.
 - Click **L3** (Left Stick Click) -> Subtracts **-25 RPM** trim.

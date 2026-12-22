@@ -9,7 +9,7 @@ package org.firstinspires.ftc.teamcode.firecontrol;
 import java.util.Objects;
 
 /**
- * Ballistic parameters at a single distance: RPM, hood angle (deg), and time-of-flight (sec).
+ * Shot parameters at a single distance: RPM, hood servo position, and time-of-flight (sec).
  * All three interpolate linearly so the LUT gives smooth values between data points.
  */
 public final class ShotParameters {
@@ -17,12 +17,12 @@ public final class ShotParameters {
     public static final ShotParameters ZERO = new ShotParameters(0.0, 0.0, 0.0);
 
     private final double rpm;
-    private final double angleDeg;
+    private final double hoodPosition;
     private final double tofSec;
 
-    public ShotParameters(double rpm, double angleDeg, double tofSec) {
+    public ShotParameters(double rpm, double hoodPosition, double tofSec) {
         this.rpm = rpm;
-        this.angleDeg = angleDeg;
+        this.hoodPosition = hoodPosition;
         this.tofSec = tofSec;
     }
 
@@ -30,17 +30,17 @@ public final class ShotParameters {
         return rpm;
     }
 
+    /** Legacy alias for the hood servo position. */
     public double angleDeg() {
-        return angleDeg;
+        return hoodPosition;
     }
 
     public double tofSec() {
         return tofSec;
     }
 
-    // FTC BioBuzz compatibility aliases
     public double hoodPosition() {
-        return angleDeg;
+        return hoodPosition;
     }
 
     public double timeOfFlightSeconds() {
@@ -50,7 +50,7 @@ public final class ShotParameters {
     public static ShotParameters interpolate(ShotParameters start, ShotParameters end, double t) {
         return new ShotParameters(
                 MathUtil.interpolate(start.rpm, end.rpm, t),
-                MathUtil.interpolate(start.angleDeg, end.angleDeg, t),
+                MathUtil.interpolate(start.hoodPosition, end.hoodPosition, t),
                 MathUtil.interpolate(start.tofSec, end.tofSec, t));
     }
 
@@ -64,17 +64,17 @@ public final class ShotParameters {
         if (o == null || getClass() != o.getClass()) return false;
         ShotParameters that = (ShotParameters) o;
         return Double.compare(that.rpm, rpm) == 0 &&
-                Double.compare(that.angleDeg, angleDeg) == 0 &&
+                Double.compare(that.hoodPosition, hoodPosition) == 0 &&
                 Double.compare(that.tofSec, tofSec) == 0;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(rpm, angleDeg, tofSec);
+        return Objects.hash(rpm, hoodPosition, tofSec);
     }
 
     @Override
     public String toString() {
-        return String.format("ShotParameters(RPM: %.0f, Angle: %.1f deg, TOF: %.3f s)", rpm, angleDeg, tofSec);
+        return String.format("ShotParameters(RPM: %.0f, Hood: %.3f, TOF: %.3f s)", rpm, hoodPosition, tofSec);
     }
 }

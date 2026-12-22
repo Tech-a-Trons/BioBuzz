@@ -38,6 +38,7 @@ public class HoodGate implements Mechanism {
     private double hoodPos = Double.NaN, gatePos = Double.NaN;
     private double activeBaseHood = HOOD_UP;
     private double lastComp = 0.0;
+    private boolean fireControlHoodActive = false;
 
     private final ElapsedTime compTimer = new ElapsedTime();
     private final ElapsedTime spinTimer = new ElapsedTime();
@@ -93,20 +94,31 @@ public class HoodGate implements Mechanism {
         }
     }
 
-    public Command presetUp()   { return instant(() -> { activeBaseHood = HOOD_UP; setHood(HOOD_UP); setGate(GATE_CLOSED); }); }
-    public Command presetDown() { return instant(() -> { activeBaseHood = HOOD_DOWN; setGate(GATE_CLOSED); setHood(HOOD_DOWN); }); }
+    public Command presetUp()   { return instant(() -> { fireControlHoodActive = false; activeBaseHood = HOOD_UP; setHood(HOOD_UP); setGate(GATE_CLOSED); }); }
+    public Command presetDown() { return instant(() -> { fireControlHoodActive = false; activeBaseHood = HOOD_DOWN; setGate(GATE_CLOSED); setHood(HOOD_DOWN); }); }
     public Command openGate()   { return instant(() -> setGate(GATE_OPEN)); }
     public Command closeGate()  { return instant(() -> setGate(GATE_CLOSED)); }
     public Command toggleGate() { return instant(() -> setGate(Math.abs((Double.isNaN(gatePos) ? GATE_CLOSED : gatePos) - GATE_OPEN) < 0.05 ? GATE_CLOSED : GATE_OPEN)); }
     public Command adjustHood(double delta) {
         return instant(() -> {
+            fireControlHoodActive = false;
             activeBaseHood = Range.clip(activeBaseHood + delta, HOOD_DOWN, HOOD_UP);
             setHood(activeBaseHood);
         });
     }
 
+    /** Applies the fire-control hood setpoint directly and bypasses the legacy dip compensator. */
+    public void setDynamicHoodPosition(double position) {
+        if (!Double.isFinite(position)) return;
+        fireControlHoodActive = true;
+        activeBaseHood = Range.clip(position, 0.0, 0.40);
+        lastComp = 0.0;
+        setHood(activeBaseHood);
+    }
+
     /** Start-of-match positions: hood up, gate closed. */
     public void initPositions() {
+        fireControlHoodActive = false;
         activeBaseHood = HOOD_UP;
         setHood(HOOD_UP);
         setGate(GATE_CLOSED);
@@ -115,6 +127,11 @@ public class HoodGate implements Mechanism {
     /** Run each loop to adjust the hood when flywheel speed drops. */
     public void applyVelocityCompensation(boolean isSpinning, double targetRpm, double currentRpm) {
         if (hood == null) return;
+        if (fireControlHoodActive) {
+            lastComp = 0.0;
+            setHood(activeBaseHood);
+            return;
+        }
 
         double dt = compTimer.seconds();
         compTimer.reset();

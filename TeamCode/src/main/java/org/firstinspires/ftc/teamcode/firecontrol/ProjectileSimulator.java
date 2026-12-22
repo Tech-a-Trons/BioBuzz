@@ -16,6 +16,16 @@ import java.util.List;
  * at the target height. Then generates a lookup table.
  */
 public class ProjectileSimulator {
+    // Nominal BIOBUZZ Pollen values: AndyMark lists 0.055 lb and FIRST lists about 2.8 in.
+    public static final double BIOBUZZ_POLLEN_MASS_KG = 0.02495;
+    public static final double BIOBUZZ_POLLEN_DIAMETER_M = 0.07112;
+    public static final double BIOBUZZ_POLLEN_DRAG_COEFFICIENT = 0.50; // Perforated-shell estimate
+    public static final double BIOBUZZ_FLYWHEEL_DIAMETER_M = 0.072; // 72 mm, measured from robot CAD
+    public static final double BIOBUZZ_LAUNCH_EXIT_HEIGHT_M = 0.317; // 75-degree mid-angle estimate from CAD
+    // Center of the upward HIVE CELL opening: midpoint of 53.5 in and 65.6 in above tiles.
+    public static final double BIOBUZZ_HIVE_TARGET_HEIGHT_M = 1.51257;
+    public static final double BIOBUZZ_MIN_LAUNCH_ANGLE_DEG = 60.0; // Lowest hood setting from CAD
+    public static final double BIOBUZZ_MAX_LAUNCH_ANGLE_DEG = 85.0; // Forward-shot search cap
 
     /** Physical and numerical inputs for one projectile simulation / RPM search. */
     public static class SimParameters {
@@ -66,6 +76,36 @@ public class ProjectileSimulator {
             this.rpmMax = rpmMax;
             this.binarySearchIters = binarySearchIters;
             this.maxSimTime = maxSimTime;
+        }
+
+        /** Creates parameters using nominal BIOBUZZ Pollen mass and diameter. */
+        public static SimParameters forBioBuzzPollen(
+                double dragCoeff,
+                double magnusCoeff,
+                double airDensity,
+                double slipFactor,
+                double fixedLaunchAngleDeg,
+                double dt,
+                double rpmMin,
+                double rpmMax,
+                int binarySearchIters,
+                double maxSimTime) {
+            return new SimParameters(
+                    BIOBUZZ_POLLEN_MASS_KG,
+                    BIOBUZZ_POLLEN_DIAMETER_M,
+                    dragCoeff,
+                    magnusCoeff,
+                    airDensity,
+                    BIOBUZZ_LAUNCH_EXIT_HEIGHT_M,
+                    BIOBUZZ_FLYWHEEL_DIAMETER_M,
+                    BIOBUZZ_HIVE_TARGET_HEIGHT_M,
+                    slipFactor,
+                    fixedLaunchAngleDeg,
+                    dt,
+                    rpmMin,
+                    rpmMax,
+                    binarySearchIters,
+                    maxSimTime);
         }
 
         public double ballMassKg() { return ballMassKg; }
@@ -245,8 +285,8 @@ public class ProjectileSimulator {
         double svz = state[3];
         double speed = Math.hypot(svx, svz);
 
-        double ax = -kDrag * speed * svx;
-        double az = -9.81 - kDrag * speed * svz + magnusSign * kMagnus * speed * speed;
+        double ax = -kDrag * speed * svx + magnusSign * kMagnus * speed * svz;
+        double az = -9.81 - kDrag * speed * svz - magnusSign * kMagnus * speed * svx;
 
         return new double[] {svx, svz, ax, az};
     }
@@ -343,10 +383,19 @@ public class ProjectileSimulator {
         ShotLUT lut = new ShotLUT();
         for (LUTEntry entry : gen.entries()) {
             if (entry.reachable()) {
-                lut.put(entry.distanceM(), new ShotParameters(entry.rpm(), params.fixedLaunchAngleDeg(), entry.tof()));
+                lut.put(entry.distanceM(), new ShotParameters(entry.rpm(),
+                        ShotLUT.hoodPositionForLaunchAngle(params.fixedLaunchAngleDeg()), entry.tof()));
             }
         }
         return lut;
+    }
+
+    /** Generates the BIOBUZZ Pollen LUT across the hood angle limits measured from CAD. */
+    public ShotLUT generateBioBuzzPollenVariableAngleShotLUT(double angleStepDeg) {
+        return generateVariableAngleShotLUT(
+                BIOBUZZ_MIN_LAUNCH_ANGLE_DEG,
+                BIOBUZZ_MAX_LAUNCH_ANGLE_DEG,
+                angleStepDeg);
     }
 
     public ShotLUT generateVariableAngleShotLUT(
@@ -370,7 +419,8 @@ public class ProjectileSimulator {
             }
 
             if (found) {
-                lut.put(distance, new ShotParameters(bestRPM, bestAngle, bestTOF));
+                lut.put(distance, new ShotParameters(bestRPM,
+                        ShotLUT.hoodPositionForLaunchAngle(bestAngle), bestTOF));
             }
         }
         return lut;
