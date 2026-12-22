@@ -36,7 +36,7 @@ import dev.nextftc.robot.triggers.CommandGamepad;
  */
 public abstract class BioBuzzAllianceTurretTeleOp extends NextOpMode {
 
-    private static final Pose FALLBACK_BLUE = new Pose(70.75, 70.75, Math.toRadians(-90)); // Used if no saved blue pose exists
+    private static final Pose FALLBACK_BLUE = new Pose(72.0, 72.0, Math.toRadians(-90)); // Used if no saved blue pose exists
     private static final Pose START_BLUE = new Pose(70.75, 8.6, Math.toRadians(270)); // Blue field pose used by the reset controls
     private static final Pose START_RED  = new Pose(55, 8, Math.toRadians(90)); // Red field pose used by reset and fallback
 
@@ -47,7 +47,7 @@ public abstract class BioBuzzAllianceTurretTeleOp extends NextOpMode {
     private static final boolean MANUAL_BULK_CACHING = true; // Explicitly clear hub caches once per loop
 
     // Turreted shooter location relative to robot center (inches)
-    private static final double LAUNCHER_FORWARD_OFFSET_INCHES = 0.0; // Positive means forward
+    private static final double LAUNCHER_FORWARD_OFFSET_INCHES = -1.43995; // -36.574625 mm, behind robot center
     private static final double LAUNCHER_LEFT_OFFSET_INCHES = 0.0; // Positive means left
 
     private final ProtoBot robot;
@@ -148,7 +148,8 @@ public abstract class BioBuzzAllianceTurretTeleOp extends NextOpMode {
         gp1.leftBumper().onTrue(robot.hoodGate.closeGate());
         gp1.leftBumper().onTrue(instant(() -> feedPending = false));
 
-
+        // Y: Mark which same-alliance CELL is currently facing upward.
+        gp1.y().onTrue(instant(() -> goalSelector.toggleUpperCellUp()));
 
         gp1.dpadLeft().onTrue(robot.hoodGate.openGate());
 
@@ -172,7 +173,6 @@ public abstract class BioBuzzAllianceTurretTeleOp extends NextOpMode {
 
         follower.update();
         Pose pose = follower.pose();
-        goalSelector.update(pose.y());
 
         BioBuzzFireControl.Solution solution = fireControl.calculate(
                 pose,
@@ -183,18 +183,23 @@ public abstract class BioBuzzAllianceTurretTeleOp extends NextOpMode {
                 LAUNCHER_LEFT_OFFSET_INCHES
         );
 
-        // Update Flywheel Shooter & Turret SOTM tracking every loop
+        // Update Fire Control outputs and gate launch when the selected CELL is not accessible.
         bioBuzzFlywheelShooter.update(solution);
         bioBuzzTurret.update(solution);
+        boolean canFire = goalSelector.canFire(solution, pose.y());
 
         boolean trigger = (gamepad1.left_trigger > 0.2) || gamepad1.left_trigger_pressed;
         boolean triggerJustPressed = trigger && !lastTrigger;
         lastTrigger = trigger;
 
-        if (triggerJustPressed && !feedPending) {
+        if (triggerJustPressed && !feedPending && canFire) {
             robot.hoodGate.openGate().schedule();
             feedTimer.reset();
             feedPending = true;
+        }
+        if (feedPending && !canFire) {
+            feedPending = false;
+            robot.hoodGate.closeGate().schedule();
         }
 
         if (feedPending && feedTimer.milliseconds() >= GATE_OPEN_DELAY_MS) {
@@ -206,7 +211,8 @@ public abstract class BioBuzzAllianceTurretTeleOp extends NextOpMode {
             for (LynxModule hub : hubs) hub.clearBulkCache();
         }
 
-        boolean shooterTrigger = (gamepad1.right_trigger > 0.2) || gamepad1.right_trigger_pressed;
+        boolean shooterRequested = (gamepad1.right_trigger > 0.2) || gamepad1.right_trigger_pressed;
+        boolean shooterTrigger = shooterRequested && canFire;
         if (shooterTrigger != lastShooterTrigger) {
             bioBuzzFlywheelShooter.setSpinning(shooterTrigger).schedule();
             robot.shooter.setSpinning(shooterTrigger).schedule();
@@ -217,14 +223,15 @@ public abstract class BioBuzzAllianceTurretTeleOp extends NextOpMode {
             telemetryTimer.reset();
             Telemetry.log("Status", "Turret FireControl " + alliance);
             Telemetry.log("Pose", String.format(Locale.US, "x=%.1f y=%.1f h=%.0f", pose.x(), pose.y(), Math.toDegrees(pose.heading())));
-            Telemetry.log("Goal", String.format(Locale.US, "(%.0f, %.0f) %s", goalSelector.x(), goalSelector.y(), goalSelector.isUpper() ? "upper" : "lower"));
+            Telemetry.log("Goal", String.format(Locale.US, "(%.1f, %.1f) | %s", goalSelector.x(), goalSelector.y(), goalSelector.selectedCellLabel()));
+            Telemetry.log("Fire interlock", canFire ? "READY" : goalSelector.shotBlockReason(solution, pose.y()));
 
             if (solution.isValid()) {
                 Telemetry.log("SOTM RPM", String.format(Locale.US, "%.0f", solution.rpm()));
                 Telemetry.log("RPM Trim", String.format(Locale.US, "%+.0f RPM", fireControl.getShotCalculator().getOffset()));
                 Telemetry.log("Turret Angle", String.format(Locale.US, "%.1f deg", bioBuzzTurret.getCurrentDeg()));
-                Telemetry.log("SOTM Hood", String.format(Locale.US, "%.2f (0.0=UP, 0.35=DN)", solution.hoodPosition()));
-                Telemetry.log("SOTM Dist", String.format(Locale.US, "%.1f in", solution.launcherDistanceInches()));
+                Telemetry.log("SOTM Hood", String.format(Locale.US, "%.2f (TOP=0.00, BOTTOM=0.40)", solution.hoodPosition()));
+                Telemetry.log("Launcher-to-goal distance", String.format(Locale.US, "%.1f in", solution.launcherDistanceInches()));
             }
 
             Telemetry.log("Gate pos", String.format(Locale.US, "%.2f", robot.hoodGate.getGatePosition()));

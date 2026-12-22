@@ -168,9 +168,8 @@ public class BioBuzzTurret {
         double xp = x + vx * latencySeconds;
         double yp = y + vy * latencySeconds;
 
-        if (goalSelector != null) goalSelector.update(y);
-        double gx = (goalSelector != null ? goalSelector.x() : 58.0) - xp;
-        double gy = (goalSelector != null ? goalSelector.y() : 82.0) - yp;
+        double gx = (goalSelector != null ? goalSelector.x() : BioBuzzGoalSelector.RED_HIVE_X_INCHES) - xp;
+        double gy = (goalSelector != null ? goalSelector.y() : BioBuzzGoalSelector.UPPER_CELL_Y_INCHES) - yp;
 
         // 3. Turret feedforward rate countering robot rotation (-omega) and translation
         double r2 = gx * gx + gy * gy;
@@ -187,7 +186,8 @@ public class BioBuzzTurret {
         } else if (activeSolution == null && fireControl != null) {
             // Solve virtual goal iteratively (2-3 passes inside BioBuzzFireControl)
             activeSolution = fireControl.calculate(
-                    new Pose(x, y, h), dt, goalSelector != null ? goalSelector.x() : 58.0, goalSelector != null ? goalSelector.y() : 82.0, 0.0, 0.0
+                    new Pose(x, y, h), dt, goalSelector != null ? goalSelector.x() : BioBuzzGoalSelector.RED_HIVE_X_INCHES,
+                    goalSelector != null ? goalSelector.y() : BioBuzzGoalSelector.UPPER_CELL_Y_INCHES, 0.0, 0.0
             );
             if (activeSolution.isValid()) {
                 targetFieldHeading = activeSolution.fieldHeadingRadians();

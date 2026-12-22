@@ -132,7 +132,7 @@ public class ShotCalculator {
     /** Tuning parameters configured for FTC BioBuzz; tune these to match robot geometry and sensor timing. */
     public static class Config {
         // Launcher geometry (inches, measured from robot center)
-        public double launcherOffsetX = 8.0; // Forward offset from robot center (inches)
+        public double launcherOffsetX = -1.43995; // -36.574625 mm, behind robot center
         public double launcherOffsetY = 0.0; // Left offset from robot center (inches)
 
         // Scoring distance bounds (inches); shots outside this interval are rejected
@@ -544,9 +544,14 @@ public class ShotCalculator {
         this.shotLUT = lut;
     }
 
-    public double getHoodAngle(double distanceInches) {
-        if (shotLUT != null) return shotLUT.getAngle(distanceInches);
+    public double getHoodPosition(double distanceInches) {
+        if (shotLUT != null) return shotLUT.getHoodPosition(distanceInches);
         return 0;
+    }
+
+    /** Legacy alias for callers that used the old name for the servo position. */
+    public double getHoodAngle(double distanceInches) {
+        return getHoodPosition(distanceInches);
     }
 
     InterpolatingDoubleTreeMap getRpmMap() {

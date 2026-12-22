@@ -26,7 +26,7 @@ import dev.nextftc.robot.Mechanism;
  */
 public class BioBuzzFlywheelShooter implements Mechanism {
     public static double kS = 0.1; // Base power to overcome static friction; tune for flywheel startup
-    public static double kV = 0.0004; // Feedforward power per target degree/second
+    public static double kV = 0.000025; // Feedforward power per target degree/second; starting value to retune
     public static double kP = 0.000089; // Feedback power per degree/second of velocity error
 
     public void setKp(double kp) { kP = kp; }
@@ -36,12 +36,11 @@ public class BioBuzzFlywheelShooter implements Mechanism {
     public double getKv() { return kV; }
     public double getKs() { return kS; }
 
-    private static final double REF_VOLTAGE = 12.6; // Voltage where the RPM lookup needs no correction
-    private static final double RPM_PER_VOLT = -30; // RPM correction per volt away from REF_VOLTAGE
+    private static final double REF_VOLTAGE = 12.6; // Voltage used to calibrate nominal motor power
     private static final double VOLTAGE_READ_PERIOD = 1.0; // Battery voltage refresh interval (seconds)
 
     private static final double ABS_MIN_RPM = 850; // Lowest permitted flywheel target
-    private static final double ABS_MAX_RPM = 1550; // Highest permitted flywheel target
+    private static final double ABS_MAX_RPM = 4400; // Safety ceiling for the revised shot table
     private static final double DEFAULT_RPM = 1350; // Fallback target when no valid shot solution is available
     private static final double DEG_PER_SEC_PER_RPM = 6.0; // Convert motor encoder degrees/second to RPM
 
@@ -107,7 +106,7 @@ public class BioBuzzFlywheelShooter implements Mechanism {
         this.fireControl = fireControl;
     }
 
-    /** Sets a manual base RPM target. Voltage compensation and safety limits still apply. */
+    /** Sets a manual RPM target. Motor power, rather than the RPM target, is voltage compensated. */
     public double setManualTargetRpm(double rpm) {
         if (!Double.isFinite(rpm)) throw new IllegalArgumentException("rpm must be finite");
         manualTargetRpm = Range.clip(rpm, ABS_MIN_RPM, ABS_MAX_RPM);
@@ -123,12 +122,14 @@ public class BioBuzzFlywheelShooter implements Mechanism {
         return instant(() -> enabled = on);
     }
 
-    private double voltageOffsetRpm() {
+    private void updateBatteryVoltage() {
         if (voltageSensor != null && voltageTimer.seconds() > VOLTAGE_READ_PERIOD) {
-            voltage = voltageSensor.getVoltage();
+            double measuredVoltage = voltageSensor.getVoltage();
+            if (Double.isFinite(measuredVoltage) && measuredVoltage > 1.0) {
+                voltage = measuredVoltage;
+            }
             voltageTimer.reset();
         }
-        return (voltage - REF_VOLTAGE) * RPM_PER_VOLT;
     }
 
     @Override
@@ -173,11 +174,11 @@ public class BioBuzzFlywheelShooter implements Mechanism {
         } else {
             Pose pose = follower == null ? null : follower.pose();
             if (pose != null && Double.isFinite(pose.x()) && Double.isFinite(pose.y())) {
-                double goalX = (goalSelector != null) ? goalSelector.x() : 58.0;
-                double goalY = (goalSelector != null) ? goalSelector.y() : 82.0;
+                double goalX = (goalSelector != null) ? goalSelector.x() : BioBuzzGoalSelector.RED_HIVE_X_INCHES;
+                double goalY = (goalSelector != null) ? goalSelector.y() : BioBuzzGoalSelector.UPPER_CELL_Y_INCHES;
 
                 BioBuzzFireControl.Solution solution = (fireControl != null) ? fireControl.calculate(
-                        pose, dt, goalX, goalY, 8.0, 0.0
+                        pose, dt, goalX, goalY, -1.43995, 0.0
                 ) : null;
 
                 if (solution != null && solution.isValid()) {
@@ -189,14 +190,17 @@ public class BioBuzzFlywheelShooter implements Mechanism {
             }
         }
 
-        // Compensate the lookup target for battery sag, then keep it inside safe tuned limits.
-        double rpmWithVoltage = calculatedRpm + voltageOffsetRpm();
-        targetRpm = Range.clip(rpmWithVoltage, ABS_MIN_RPM, ABS_MAX_RPM);
+        updateBatteryVoltage();
+        targetRpm = Range.clip(calculatedRpm, ABS_MIN_RPM, ABS_MAX_RPM);
 
-        // Combine static/feedforward terms with velocity error feedback for motor power.
+        // The encoder closes the speed loop. Scale the requested motor power for battery voltage
+        // instead of moving the RPM setpoint away from the shot-table value.
         double targetDegPerSec = targetRpm * DEG_PER_SEC_PER_RPM;
         double error = targetDegPerSec - currentDegPerSec;
-        power = Range.clip(kS + kV * targetDegPerSec + kP * error, 0, 1);
+        double nominalPower = kS + kV * targetDegPerSec + kP * error;
+        double powerVoltage = Double.isFinite(voltage) && voltage > 1.0 ? voltage : REF_VOLTAGE;
+        double voltageScale = REF_VOLTAGE / powerVoltage;
+        power = Range.clip(nominalPower * voltageScale, 0, 1);
         write(power);
     }
 

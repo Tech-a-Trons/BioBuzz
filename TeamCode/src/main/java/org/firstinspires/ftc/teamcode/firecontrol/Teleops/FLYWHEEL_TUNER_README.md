@@ -1,7 +1,8 @@
 # BioBuzz Flywheel Tuner Guide
 
-This guide explains how to use **`BioBuzzFlywheelTuner.java`** (`"Fire Control Flywheel Distance Tuner"`).
-Use Pedro Pathing to drive while tuning the flywheel's manual RPM target and kP gain. The tuner applies that target directly, updates the shooter in its loop, and calculates a linear distance-to-RPM fit from two saved points.
+This guide explains how to use **`BioBuzzFlywheelTuner.java`** (`"Fire Control Flywheel Distance Tuner"`). For the full system overview, dynamic movement explanation, hood/turret tuning, and current caveats, see the [firecontrol folder guide](../README.md).
+
+Use Pedro Pathing to drive while tuning the flywheel's manual RPM target and kP gain. The tuner applies that target directly, updates the shooter in its loop, and calculates a linear distance-to-RPM fit from two saved points. You can also [open the browser Pollen simulator](../BioBuzzPollenSimulator.html) for physics-based RPM and hood-angle estimates.
 
 ---
 
@@ -20,6 +21,7 @@ Use Pedro Pathing to drive while tuning the flywheel's manual RPM target and kP 
 | **Circle (B)** | Save Point 2 (Far) | Record far field coordinates, distance, and RPM. |
 | **Square (X)** | Clear Points | Reset recorded calibration points. |
 | **Triangle (Y)** | Reset RPM | Reset target RPM to default (1350 RPM). |
+| **Back** | Select Upward CELL | First press confirms upper CELL up; later presses toggle upper/lower. Test feeding is blocked until confirmed and from the opposite field half. |
 
 ---
 
@@ -53,12 +55,7 @@ ShotLUT.java slope: SLOPE
 ShotLUT.java intercept: INTERCEPT
 ```
 
-Copy the displayed numeric values into `slope` and `intercept` inside `ShotLUT.createBioBuzzDefaultTable()` in `ShotLUT.java`. The table caps values to the shooter's 850–1550 RPM safety range.
-
-```java
-double slope = 2.66667; // Replace with the displayed slope
-double intercept = 871.49; // Replace with the displayed intercept
-```
+The live two-point fit is a field-tuning estimate. The active shot table currently uses the per-distance physics results stored in `ShotLUT.createBioBuzzDefaultTable()`, spanning 20–110 inches with targets from 2953.53 to 4064.74 RPM. The shooter target is limited in code to 850–4400 RPM.
 
 ---
 
@@ -67,13 +64,15 @@ double intercept = 871.49; // Replace with the displayed intercept
 Telemetry displays real-time data while driving and tuning:
 
 - **Current Pose**: Live Pedro Pathing coordinates (X, Y, Heading).
-- **Distance to Goal**: Distance from current pose to active goal in inches.
-- **Requested RPM**: Manual base RPM selected with the D-pad (clamped to 850–1550 RPM).
-- **Target RPM (voltage compensated)**: Effective setpoint sent to the velocity controller after battery compensation and safety limits.
+- **Launcher distance from goal**: Distance from the calculated launcher exit point to the active goal, in inches.
+- **Simulator lookup**: Interpolated RPM and hood servo target for launcher distances from 20 to 110 inches.
+- **Requested RPM**: Manual base RPM selected with the D-pad (clamped to 850–4400 RPM).
+- **Target RPM**: Effective setpoint sent to the velocity controller after safety limits. Battery voltage does not alter the target RPM.
 - **Current RPM**: Measured encoder speed in RPM.
-- **RPM Error**: Voltage-compensated target RPM minus current RPM.
+- **RPM Error**: Target RPM minus current RPM.
 - **Active kP**: Live proportional feedback gain.
-- **Motor Power**: Outtake motor power (0.00 to 1.00).
+- **Motor Power**: Outtake motor power (0.00 to 1.00), scaled for measured battery voltage.
 - **Battery Voltage**: Real-time battery voltage.
+- **Active kV**: Feedforward power per target degree/second; default is 0.000025 and should be retuned from measured RPM response.
 - **Saved Point 1**: Near coordinates, distance, and RPM.
 - **Saved Point 2**: Far coordinates, distance, and RPM.
