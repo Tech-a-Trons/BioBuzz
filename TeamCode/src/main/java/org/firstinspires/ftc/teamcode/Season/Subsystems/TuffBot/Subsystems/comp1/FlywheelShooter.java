@@ -66,7 +66,7 @@ public class FlywheelShooter implements Mechanism {
     private static final double VELOCITY_SCALE = 1.0;
 
     // Direction of each motor. If the right motor fights the left, flip RIGHT_SIGN.
-    private static final double LEFT_SIGN = 1;
+    private static final double LEFT_SIGN = -1;
     private static final double RIGHT_SIGN = -1;
 
     private DcMotorEx motorLeft;   // commanded + encoder

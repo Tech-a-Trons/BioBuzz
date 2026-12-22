@@ -47,7 +47,7 @@ public class BioBuzzFlywheelShooter implements Mechanism {
 
     private static final double VELOCITY_SCALE = 1.0; // Scale encoder velocity if the encoder reports a geared value
     private static final double LEFT_SIGN = -1; // Direction sign for left outtake motor
-    private static final double RIGHT_SIGN = 1; // Direction sign for right outtake motor
+    private static final double RIGHT_SIGN = -1; // Direction sign for right outtake motor
 
     private DcMotorEx motorLeft;
     private DcMotorEx motorRight;

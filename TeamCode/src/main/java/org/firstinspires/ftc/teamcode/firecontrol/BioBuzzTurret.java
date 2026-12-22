@@ -43,7 +43,7 @@ public class BioBuzzTurret {
     private static final InterpolatingDoubleTreeMap SERVO_LUT = new InterpolatingDoubleTreeMap();
     static {
         SERVO_LUT.put(-180.0, 0.00); // 270 deg Pedro (Facing Back)
-        SERVO_LUT.put(-90.0,  0.27); // 0 deg Pedro (Facing Left)
+        SERVO_LUT.put(-90.0,  0.26); // 0 deg Pedro (Facing Left)
         SERVO_LUT.put(-45.0,  0.40); // 45 deg Pedro
         SERVO_LUT.put(0.0,    0.53); // 90 deg Pedro (Facing Goal in front)
         SERVO_LUT.put(45.0,   0.66); // 135 deg Pedro
