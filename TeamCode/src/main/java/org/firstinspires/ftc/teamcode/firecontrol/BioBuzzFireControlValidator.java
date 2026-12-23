@@ -135,7 +135,7 @@ public final class BioBuzzFireControlValidator {
         total++;
         try {
             ProjectileSimulator.SimParameters simParams = ProjectileSimulator.SimParameters.forBioBuzzPollen(
-                    0.50, 0.02, 1.225, 1.0, 75.0, 0.02, 1000.0, 4500.0, 20, 3.0
+                    0.50, 0.20, 1.225, 0.45, 0.000089, 0.000025, 75.0, 0.0001, 850.0, 6000.0, 20, 5.0
             );
             ProjectileSimulator sim = new ProjectileSimulator(simParams);
             ShotLUT lut = sim.generateShotLUT();

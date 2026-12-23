@@ -46,6 +46,8 @@ public class ProjectileSimulator {
         private final double wheelDiameterM;
         private final double targetHeightM;
         private final double slipFactor;
+        private final double kP;
+        private final double kV;
         private final double fixedLaunchAngleDeg;
         private final double dt;
         private final double rpmMin;
@@ -63,6 +65,8 @@ public class ProjectileSimulator {
                 double wheelDiameterM,
                 double targetHeightM,
                 double slipFactor,
+                double kP,
+                double kV,
                 double fixedLaunchAngleDeg,
                 double dt,
                 double rpmMin,
@@ -78,6 +82,8 @@ public class ProjectileSimulator {
             this.wheelDiameterM = wheelDiameterM;
             this.targetHeightM = targetHeightM;
             this.slipFactor = slipFactor;
+            this.kP = kP;
+            this.kV = kV;
             this.fixedLaunchAngleDeg = fixedLaunchAngleDeg;
             this.dt = dt;
             this.rpmMin = rpmMin;
@@ -86,12 +92,88 @@ public class ProjectileSimulator {
             this.maxSimTime = maxSimTime;
         }
 
+        public SimParameters(
+                double ballMassKg,
+                double ballDiameterM,
+                double dragCoeff,
+                double magnusCoeff,
+                double airDensity,
+                double exitHeightM,
+                double wheelDiameterM,
+                double targetHeightM,
+                double slipFactor,
+                double kP,
+                double fixedLaunchAngleDeg,
+                double dt,
+                double rpmMin,
+                double rpmMax,
+                int binarySearchIters,
+                double maxSimTime) {
+            this(ballMassKg, ballDiameterM, dragCoeff, magnusCoeff, airDensity, exitHeightM,
+                 wheelDiameterM, targetHeightM, slipFactor, kP, 0.000025, fixedLaunchAngleDeg, dt,
+                 rpmMin, rpmMax, binarySearchIters, maxSimTime);
+        }
+
+        public SimParameters(
+                double ballMassKg,
+                double ballDiameterM,
+                double dragCoeff,
+                double magnusCoeff,
+                double airDensity,
+                double exitHeightM,
+                double wheelDiameterM,
+                double targetHeightM,
+                double slipFactor,
+                double fixedLaunchAngleDeg,
+                double dt,
+                double rpmMin,
+                double rpmMax,
+                int binarySearchIters,
+                double maxSimTime) {
+            this(ballMassKg, ballDiameterM, dragCoeff, magnusCoeff, airDensity, exitHeightM,
+                 wheelDiameterM, targetHeightM, slipFactor, 0.000089, 0.000025, fixedLaunchAngleDeg, dt,
+                 rpmMin, rpmMax, binarySearchIters, maxSimTime);
+        }
+
         /** Creates parameters using nominal BIOBUZZ Pollen mass and diameter. */
         public static SimParameters forBioBuzzPollen(
                 double dragCoeff,
                 double magnusCoeff,
                 double airDensity,
                 double slipFactor,
+                double fixedLaunchAngleDeg,
+                double dt,
+                double rpmMin,
+                double rpmMax,
+                int binarySearchIters,
+                double maxSimTime) {
+            return forBioBuzzPollen(dragCoeff, magnusCoeff, airDensity, slipFactor, 0.000089, 0.000025,
+                    fixedLaunchAngleDeg, dt, rpmMin, rpmMax, binarySearchIters, maxSimTime);
+        }
+
+        public static SimParameters forBioBuzzPollen(
+                double dragCoeff,
+                double magnusCoeff,
+                double airDensity,
+                double slipFactor,
+                double kP,
+                double fixedLaunchAngleDeg,
+                double dt,
+                double rpmMin,
+                double rpmMax,
+                int binarySearchIters,
+                double maxSimTime) {
+            return forBioBuzzPollen(dragCoeff, magnusCoeff, airDensity, slipFactor, kP, 0.000025,
+                    fixedLaunchAngleDeg, dt, rpmMin, rpmMax, binarySearchIters, maxSimTime);
+        }
+
+        public static SimParameters forBioBuzzPollen(
+                double dragCoeff,
+                double magnusCoeff,
+                double airDensity,
+                double slipFactor,
+                double kP,
+                double kV,
                 double fixedLaunchAngleDeg,
                 double dt,
                 double rpmMin,
@@ -108,6 +190,8 @@ public class ProjectileSimulator {
                     BIOBUZZ_FLYWHEEL_DIAMETER_M,
                     BIOBUZZ_HIVE_TARGET_HEIGHT_M,
                     slipFactor,
+                    kP,
+                    kV,
                     fixedLaunchAngleDeg,
                     dt,
                     rpmMin,
@@ -125,6 +209,8 @@ public class ProjectileSimulator {
         public double wheelDiameterM() { return wheelDiameterM; }
         public double targetHeightM() { return targetHeightM; }
         public double slipFactor() { return slipFactor; }
+        public double kP() { return kP; }
+        public double kV() { return kV; }
         public double fixedLaunchAngleDeg() { return fixedLaunchAngleDeg; }
         public double dt() { return dt; }
         public double rpmMin() { return rpmMin; }
@@ -226,8 +312,14 @@ public class ProjectileSimulator {
         this.magnusSign = sign;
     }
 
+    public double effectiveSlipFactor() {
+        double kvScale = (params.kV() > 0) ? (params.kV() / 0.000025) : 1.0;
+        double kpBoost = 1.0 + params.kP() * 150.0;
+        return MathUtil.clamp(params.slipFactor() * kvScale * kpBoost, 0.10, 0.95);
+    }
+
     public double exitVelocity(double rpm) {
-        return params.slipFactor() * rpm * Math.PI * params.wheelDiameterM() / 60.0;
+        return effectiveSlipFactor() * rpm * Math.PI * params.wheelDiameterM() / 60.0;
     }
 
     public TrajectoryResult simulate(double rpm, double targetDistanceM) {

@@ -40,8 +40,8 @@ public class BioBuzzFlywheelShooter implements Mechanism {
     private static final double VOLTAGE_READ_PERIOD = 1.0; // Battery voltage refresh interval (seconds)
 
     private static final double ABS_MIN_RPM = 200; // Allow tuning below 850 RPM down to 0
-    private static final double ABS_MAX_RPM = 300; // Safety ceiling for the revised shot table
-    private static final double DEFAULT_RPM = 200; // Fallback target when no valid shot solution is available
+    private static final double ABS_MAX_RPM = 6000; // Safety ceiling matching simulator search max
+    private static final double DEFAULT_RPM = 850; // Fallback target matching simulator search min
     private static final double DEG_PER_SEC_PER_RPM = 6.0; // Convert motor encoder degrees/second to RPM
 
     private static final double VELOCITY_SCALE = 1.0; // Scale encoder velocity if the encoder reports a geared value
@@ -104,6 +104,35 @@ public class BioBuzzFlywheelShooter implements Mechanism {
 
     public void setFireControl(BioBuzzFireControl fireControl) {
         this.fireControl = fireControl;
+    }
+
+    /**
+     * Loads a ShotLUT (e.g. from ProjectileSimulator or ShotLUT.createBioBuzzDefaultTable())
+     * into the fire control system and shooter.
+     */
+    public void loadSimulatorLUT(ShotLUT lut) {
+        if (lut != null && fireControl != null && fireControl.getShotCalculator() != null) {
+            fireControl.getShotCalculator().loadShotLUT(lut);
+        }
+    }
+
+    /**
+     * Applies the default simulator ShotLUT (from ProjectileSimulator / ShotLUT) to fire control and shooter.
+     */
+    public ShotLUT applySimulatorLUT() {
+        ShotLUT lut = ShotLUT.createBioBuzzDefaultTable();
+        loadSimulatorLUT(lut);
+        return lut;
+    }
+
+    /**
+     * Generates and applies a ShotLUT from custom ProjectileSimulator parameters.
+     */
+    public ShotLUT applySimulatorParameters(ProjectileSimulator.SimParameters params) {
+        ProjectileSimulator sim = new ProjectileSimulator(params);
+        ShotLUT lut = sim.generateShotLUT();
+        loadSimulatorLUT(lut);
+        return lut;
     }
 
     /** Sets a manual RPM target. Motor power, rather than the RPM target, is voltage compensated. */
@@ -186,7 +215,10 @@ public class BioBuzzFlywheelShooter implements Mechanism {
                     calculatedRpm = solution.rpm();
                 } else {
                     double dist = Math.hypot(goalX - pose.x(), goalY - pose.y());
-                    calculatedRpm = 2.66667 * dist + 871.49;
+                    ShotLUT lut = (fireControl != null && fireControl.getShotCalculator() != null && fireControl.getShotCalculator().getShotLUT() != null)
+                            ? fireControl.getShotCalculator().getShotLUT()
+                            : ShotLUT.createBioBuzzDefaultTable();
+                    calculatedRpm = lut.getRPM(dist);
                 }
             }
         }
@@ -198,7 +230,10 @@ public class BioBuzzFlywheelShooter implements Mechanism {
         // instead of moving the RPM setpoint away from the shot-table value.
         double targetDegPerSec = targetRpm * DEG_PER_SEC_PER_RPM;
         double error = targetDegPerSec - currentDegPerSec;
-        double nominalPower = (targetRpm > 0) ? (kS + kV * targetDegPerSec + kP * error) : 0.0;
+        double ffPower = (targetRpm > 0) ? (kS + kV * targetDegPerSec) : 0.0;
+        double feedbackPower = kP * error;
+        // Floor power at 25% of feedforward when active to prevent negative error from cutting motor power completely and dropping RPM
+        double nominalPower = (targetRpm > 0) ? Math.max(ffPower * 0.25, ffPower + feedbackPower) : 0.0;
         double powerVoltage = Double.isFinite(voltage) && voltage > 1.0 ? voltage : REF_VOLTAGE;
         double voltageScale = REF_VOLTAGE / powerVoltage;
         double desiredPower = Range.clip(nominalPower * voltageScale, 0, 1);

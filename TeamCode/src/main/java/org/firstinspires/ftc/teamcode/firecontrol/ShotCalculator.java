@@ -544,6 +544,10 @@ public class ShotCalculator {
         this.shotLUT = lut;
     }
 
+    public ShotLUT getShotLUT() {
+        return shotLUT;
+    }
+
     public double getHoodPosition(double distanceInches) {
         if (shotLUT != null) return shotLUT.getHoodPosition(distanceInches);
         return 0;
