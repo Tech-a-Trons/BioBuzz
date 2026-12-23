@@ -135,15 +135,28 @@ public final class BioBuzzFireControlValidator {
         total++;
         try {
             ProjectileSimulator.SimParameters simParams = ProjectileSimulator.SimParameters.forBioBuzzPollen(
-                    0.50, 0.20, 1.225, 0.45, 0.000089, 0.000025, 75.0, 0.0001, 850.0, 6000.0, 20, 5.0
+                    0.50, 0.20, 1.225, 0.45, 75.0, 0.005, 850.0, 6000.0, 20, 5.0
             );
             ProjectileSimulator sim = new ProjectileSimulator(simParams);
+            double expectedV0 = 0.45 * 3000.0 * Math.PI * ProjectileSimulator.BIOBUZZ_FLYWHEEL_DIAMETER_M / 60.0;
+            boolean exitVelOk = Math.abs(sim.exitVelocity(3000.0) - expectedV0) < 1e-9;
             ShotLUT lut = sim.generateShotLUT();
-            if (lut != null && lut.size() > 0) {
+            boolean hasEntries = lut != null && lut.size() > 0;
+            double rpm20 = hasEntries ? lut.getRPM(20.0) : 0.0;
+            double rpm60 = hasEntries ? lut.getRPM(60.0) : 0.0;
+            double rpm110 = hasEntries ? lut.getRPM(110.0) : 0.0;
+            double tof60 = hasEntries ? lut.getTOF(60.0) : 0.0;
+            double hood60 = hasEntries ? lut.getHoodPosition(60.0) : -1.0;
+            boolean inchesKeyed = rpm20 > 0 && rpm60 > rpm20 && rpm110 >= rpm60;
+            boolean boundsOk = Double.isFinite(tof60) && tof60 > 0.1 && tof60 < 3.0
+                    && Double.isFinite(hood60) && hood60 >= 0.0 && hood60 <= 0.40;
+            if (exitVelOk && hasEntries && inchesKeyed && boundsOk) {
                 passed++;
                 log.append("[PASS] RPM Optimization & Feasible-Band Generation (ProjectileSimulator)\n");
             } else {
-                log.append("[FAIL] ProjectileSimulator generated empty LUT\n");
+                log.append(String.format(Locale.US,
+                        "[FAIL] ProjectileSimulator check failed (exitVelOk=%s, hasEntries=%s, rpm=%.1f/%.1f/%.1f, tof60=%.3f, hood60=%.3f)\n",
+                        exitVelOk, hasEntries, rpm20, rpm60, rpm110, tof60, hood60));
             }
         } catch (Exception e) {
             log.append("[FAIL] ProjectileSimulator exception: ").append(e.getMessage()).append("\n");

@@ -18,8 +18,6 @@
 
 
 <div class="field"><label for="slip">Slip factor</label><input id="slip" type="number" value="0.45" step="any"><div class="unit">starting estimate; tune from measured shots</div></div>
-<div class="field"><label for="kp">Feedback gain (kP)</label><input id="kp" type="number" value="0.000089" step="any"><div class="unit">power per deg/s error (restores speed under load)</div></div>
-<div class="field"><label for="kv">Feedforward gain (kV)</label><input id="kv" type="number" value="0.000025" step="any"><div class="unit">power per target deg/s (open-loop motor drive)</div></div>
 <div class="field"><label for="amin">Lowest hood angle</label><input id="amin" type="number" value="60" step="any"><div class="unit">degrees</div></div>
 <div class="field"><label for="amax">Highest hood angle</label><input id="amax" type="number" value="85" max="85" step="any"><div class="unit">degrees; forward-shot search cap</div></div>
 <div class="field"><label for="astep">Angle step</label><input id="astep" type="number" value="1" step="any"><div class="unit">degrees</div></div>
@@ -48,7 +46,7 @@ function n(id){return Number(document.getElementById(id).value)}
 function currentParameters(){
   return {
     mass:n("mass"), diameter:n("diameter"), wheel:n("wheel"), exit:n("exit"),
-    target:n("target"), slip:n("slip"), kp:n("kp"), kv:n("kv"), amin:n("amin"), amax:n("amax"),
+    target:n("target"), slip:n("slip"), amin:n("amin"), amax:n("amax"),
     robotX:n("robotX"),robotY:n("robotY"),hiveX:n("hiveX"),hiveY:n("hiveY"),edgeBearing:n("edgeBearing"),
     astep:n("astep"), drag:n("drag"), magnus:n("magnus"), air:n("air"),
     rmin:n("rmin"), rmax:n("rmax"), dmin:n("dmin"),
@@ -60,7 +58,7 @@ function currentParameters(){
   };
 }
 function validateParameters(p){
-  const positive=["mass","diameter","wheel","exit","target","slip","kp","kv","astep","drag","air","rmin","rmax","dmin","dmax","dstep","dt","iters","maxt","openingWidth","openingLength","cellDepth","pivotHeight","cellSpacing"];
+  const positive=["mass","diameter","wheel","exit","target","slip","astep","drag","air","rmin","rmax","dmin","dmax","dstep","dt","iters","maxt","openingWidth","openingLength","cellDepth","pivotHeight","cellSpacing"];
   if(positive.some(k=>!Number.isFinite(p[k])||p[k]<=0)||
      !Number.isFinite(p.amin)||!Number.isFinite(p.amax)||p.amin<0||
      p.amin>=p.amax||p.amax>85||!Number.isFinite(p.tiltDeg)||
@@ -147,9 +145,7 @@ function runTrajectory(p,rpm,angleDeg,distanceM,step,recordPath){
   const area=Math.PI*(p.diameter/2)*(p.diameter/2);
   const k=0.5*p.air*area/p.mass;
   const angle=angleDeg*Math.PI/180;
-  const kvScale = (p.kv && p.kv > 0) ? (p.kv / 0.000025) : 1.0;
-  const effectiveSlip = Math.min(0.95, p.slip * kvScale * (1 + (p.kp || 0.000089) * 150));
-  const speed0=effectiveSlip*rpm*Math.PI*p.wheel/60;
+  const speed0=p.slip*rpm*Math.PI*p.wheel/60;
   let state=[0,p.exit,speed0*Math.cos(angle),speed0*Math.sin(angle)];
   let time=0,previous=state,previousProjection=projectToOpening(state,frame);
   let entry=null,exit=null,minS=Infinity,maxS=-Infinity,minR=Infinity,maxR=-Infinity,depthPassed=false;

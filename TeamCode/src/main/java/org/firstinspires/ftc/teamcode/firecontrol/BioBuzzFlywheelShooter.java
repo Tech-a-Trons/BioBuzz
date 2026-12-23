@@ -27,7 +27,7 @@ import dev.nextftc.robot.Mechanism;
 public class BioBuzzFlywheelShooter implements Mechanism {
     public static double kS = 0.1; // Base power to overcome static friction; tune for flywheel startup
     public static double kV = 0.000025; // Feedforward power per target degree/second; starting value to retune
-    public static double kP = 0.00034; // Feedback power per degree/second of velocity error
+    public static double kP = 0.000089; // Feedback power per degree/second of velocity error
 
     public void setKp(double kp) { kP = kp; }
     public void setKv(double kv) { kV = kv; }
@@ -43,6 +43,7 @@ public class BioBuzzFlywheelShooter implements Mechanism {
     private static final double ABS_MAX_RPM = 6000; // Safety ceiling matching simulator search max
     private static final double DEFAULT_RPM = 850; // Fallback target matching simulator search min
     private static final double DEG_PER_SEC_PER_RPM = 6.0; // Convert motor encoder degrees/second to RPM
+    private static final ShotLUT DEFAULT_SHOT_LUT = ShotLUT.createBioBuzzDefaultTable();
 
     private static final double VELOCITY_SCALE = 1.0; // Scale encoder velocity if the encoder reports a geared value
     private static final double LEFT_SIGN = -1; // Direction sign for left outtake motor
@@ -111,7 +112,7 @@ public class BioBuzzFlywheelShooter implements Mechanism {
      * into the fire control system and shooter.
      */
     public void loadSimulatorLUT(ShotLUT lut) {
-        if (lut != null && fireControl != null && fireControl.getShotCalculator() != null) {
+        if (lut != null && !lut.isEmpty() && fireControl != null) {
             fireControl.getShotCalculator().loadShotLUT(lut);
         }
     }
@@ -174,7 +175,7 @@ public class BioBuzzFlywheelShooter implements Mechanism {
     public void update(BioBuzzFireControl.Solution providedSolution) {
         if (motorLeft == null && motorRight == null) return;
 
-        double velocityDegPerSec = 0;
+        double velocityDegPerSec;
         if (motorLeft != null) {
             velocityDegPerSec = motorLeft.getVelocity(AngleUnit.DEGREES);
         } else {
@@ -215,9 +216,8 @@ public class BioBuzzFlywheelShooter implements Mechanism {
                     calculatedRpm = solution.rpm();
                 } else {
                     double dist = Math.hypot(goalX - pose.x(), goalY - pose.y());
-                    ShotLUT lut = (fireControl != null && fireControl.getShotCalculator() != null && fireControl.getShotCalculator().getShotLUT() != null)
-                            ? fireControl.getShotCalculator().getShotLUT()
-                            : ShotLUT.createBioBuzzDefaultTable();
+                    ShotLUT activeLut = (fireControl != null) ? fireControl.getShotCalculator().getShotLUT() : null;
+                    ShotLUT lut = (activeLut != null && !activeLut.isEmpty()) ? activeLut : DEFAULT_SHOT_LUT;
                     calculatedRpm = lut.getRPM(dist);
                 }
             }
