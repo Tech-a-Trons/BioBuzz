@@ -23,9 +23,9 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 public class BioBuzzTurret {
 
     // Configurable PID gains for turret tracking
-    public static double P = 0.2; // Proportional gain
+    public static double P = 12; // Proportional gain
     public static double I = 0.0;  // Integral gain
-    public static double D = 0.01;  // Derivative gain
+    public static double D = 0.0;  // Derivative gain
 
     // Aliases for kP, kI, kD naming convention
     public static double kP = P;
@@ -148,25 +148,26 @@ public class BioBuzzTurret {
         double dt = timer.seconds();
         timer.reset();
 
+        if (follower == null) return;
         Pose p = follower.pose();
+        if (p == null || !Double.isFinite(p.x()) || !Double.isFinite(p.y()) || !Double.isFinite(p.heading())) return;
         double x = p.x(), y = p.y(), h = p.heading();
 
-        // Skip the first update iteration or when dt is uninitialized/too large
-        // to allow Pedro Pathing localization to initialize and prevent large dt jumps.
-        if (!haveLast || dt > 0.5 || dt < 0.002) {
+        // 1. Live velocity estimation from Pedro Pathing odometry (never skips commanding the turret)
+        if (!haveLast) {
             lastX = x; lastY = y; lastH = h;
             haveLast = true;
-            return;
-        }
-
-        // 1. Live velocity estimation from Pedro Pathing odometry
-        if (dt < 0.1) {
+            omega = vx = vy = 0;
+        } else if (dt >= 0.0005 && dt < 0.1) {
             double dh = AngleUnit.normalizeRadians(h - lastH);
             omega = omega + OMEGA_ALPHA * (dh / dt - omega);
             vx = vx + VEL_ALPHA * ((x - lastX) / dt - vx);
             vy = vy + VEL_ALPHA * ((y - lastY) / dt - vy);
+            lastX = x; lastY = y; lastH = h;
+        } else if (dt >= 0.1) {
+            omega = vx = vy = 0;
+            lastX = x; lastY = y; lastH = h;
         }
-        lastX = x; lastY = y; lastH = h;
 
         // 2. Feeder and loop delay compensation: aim from projected robot pose
         double latencySeconds = Math.max(0.0, BioBuzzFireControl.LOOP_AND_FEEDER_LATENCY_SECONDS);

@@ -27,7 +27,7 @@ import dev.nextftc.robot.Mechanism;
 public class BioBuzzFlywheelShooter implements Mechanism {
     public static double kS = 0.1; // Base power to overcome static friction; tune for flywheel startup
     public static double kV = 0.000025; // Feedforward power per target degree/second; starting value to retune
-    public static double kP = 0.000089; // Feedback power per degree/second of velocity error
+    public static double kP = 0.00034; // Feedback power per degree/second of velocity error
 
     public void setKp(double kp) { kP = kp; }
     public void setKv(double kv) { kV = kv; }
@@ -39,9 +39,9 @@ public class BioBuzzFlywheelShooter implements Mechanism {
     private static final double REF_VOLTAGE = 12.6; // Voltage used to calibrate nominal motor power
     private static final double VOLTAGE_READ_PERIOD = 1.0; // Battery voltage refresh interval (seconds)
 
-    private static final double ABS_MIN_RPM = 0; // Allow tuning below 850 RPM down to 0
-    private static final double ABS_MAX_RPM = 4400; // Safety ceiling for the revised shot table
-    private static final double DEFAULT_RPM = 850; // Fallback target when no valid shot solution is available
+    private static final double ABS_MIN_RPM = 200; // Allow tuning below 850 RPM down to 0
+    private static final double ABS_MAX_RPM = 300; // Safety ceiling for the revised shot table
+    private static final double DEFAULT_RPM = 200; // Fallback target when no valid shot solution is available
     private static final double DEG_PER_SEC_PER_RPM = 6.0; // Convert motor encoder degrees/second to RPM
 
     private static final double VELOCITY_SCALE = 1.0; // Scale encoder velocity if the encoder reports a geared value
