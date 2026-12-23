@@ -16,14 +16,22 @@ import java.util.List;
  * at the target height. Then generates a lookup table.
  */
 public class ProjectileSimulator {
-    // Nominal BIOBUZZ Pollen values: AndyMark lists 0.055 lb and FIRST lists about 2.8 in.
+    // Nominal BIOBUZZ Pollen and HIVE geometry constants
     public static final double BIOBUZZ_POLLEN_MASS_KG = 0.02495;
-    public static final double BIOBUZZ_POLLEN_DIAMETER_M = 0.07112;
+    public static final double BIOBUZZ_POLLEN_DIAMETER_M = 0.07112; // 0.07112m pollen diameter (2.8 in)
     public static final double BIOBUZZ_POLLEN_DRAG_COEFFICIENT = 0.50; // Perforated-shell estimate
     public static final double BIOBUZZ_FLYWHEEL_DIAMETER_M = 0.072; // 72 mm, measured from robot CAD
     public static final double BIOBUZZ_LAUNCH_EXIT_HEIGHT_M = 0.317; // 75-degree mid-angle estimate from CAD
-    // Center of the upward HIVE CELL opening: midpoint of 53.5 in and 65.6 in above tiles.
-    public static final double BIOBUZZ_HIVE_TARGET_HEIGHT_M = 1.51257;
+    
+    // Authoritative HIVE geometry constants
+    public static final double BIOBUZZ_HIVE_TILT_DEG = 30.0; // Fixed field orientation with 30° tilt
+    public static final double BIOBUZZ_HIVE_OPENING_WIDTH_M = 0.508; // Opening width 0.508m (20 in)
+    public static final double BIOBUZZ_HIVE_OPENING_LENGTH_M = 0.3556; // Opening length 0.3556m (14 in)
+    public static final double BIOBUZZ_HIVE_CELL_DEPTH_M = 0.3048; // Cell depth 0.3048m (12 in)
+    public static final double BIOBUZZ_HIVE_TARGET_HEIGHT_M = 1.51257; // Center height 1.51257m
+    public static final double BIOBUZZ_PIVOT_HEIGHT_M = 1.11633; // Pivot height 1.11633m
+    public static final double BIOBUZZ_CELL_SPACING_M = 0.47752; // Cell spacing 0.47752m (18.8 in)
+
     public static final double BIOBUZZ_MIN_LAUNCH_ANGLE_DEG = 60.0; // Lowest hood setting from CAD
     public static final double BIOBUZZ_MAX_LAUNCH_ANGLE_DEG = 85.0; // Forward-shot search cap
 

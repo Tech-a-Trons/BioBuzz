@@ -18,6 +18,7 @@ public final class ShotLUT {
     private static final double HOOD_TOP_ANGLE_DEG = 95.0;
     private static final double HOOD_BOTTOM_ANGLE_DEG = 60.0;
     private static final double HOOD_BOTTOM_SERVO_POSITION = 0.40;
+    private static final double HOOD_SERVO_OFFSET = -0.065; // Shifted for snapped hood linkage
 
     private final InterpolatingTreeMap<Double, ShotParameters> map;
     private int entryCount = 0;
@@ -96,14 +97,15 @@ public final class ShotLUT {
     public static double hoodPositionForLaunchAngle(double launchAngleDeg) {
         double angleRangeDeg = HOOD_TOP_ANGLE_DEG - HOOD_BOTTOM_ANGLE_DEG;
         double fraction = (HOOD_TOP_ANGLE_DEG - launchAngleDeg) / angleRangeDeg;
-        return MathUtil.clamp(fraction * HOOD_BOTTOM_SERVO_POSITION,
+        return MathUtil.clamp(fraction * HOOD_BOTTOM_SERVO_POSITION + HOOD_SERVO_OFFSET,
                 0.0, HOOD_BOTTOM_SERVO_POSITION);
     }
 
     /** Inverts the configured hood map so firing interlocks can reject over-steep shots. */
     public static double launchAngleForHoodPosition(double hoodPosition) {
         if (!Double.isFinite(hoodPosition)) return Double.NaN;
-        double fraction = MathUtil.clamp(hoodPosition / HOOD_BOTTOM_SERVO_POSITION, 0.0, 1.0);
+        double unshifted = hoodPosition - HOOD_SERVO_OFFSET;
+        double fraction = MathUtil.clamp(unshifted / HOOD_BOTTOM_SERVO_POSITION, 0.0, 1.0);
         return HOOD_TOP_ANGLE_DEG - fraction * (HOOD_TOP_ANGLE_DEG - HOOD_BOTTOM_ANGLE_DEG);
     }
 

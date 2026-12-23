@@ -143,7 +143,7 @@ public abstract class BioBuzzAllianceFireControlTeleOp extends NextOpMode {
         gp1.leftBumper().onTrue(robot.hoodGate.closeGate());
         gp1.leftBumper().onTrue(instant(() -> feedPending = false));
 
-        // Y: Mark which same-alliance CELL is currently facing upward.
+        // Button Y: Toggle/Confirm upward CELL selection
         gp1.y().onTrue(instant(() -> goalSelector.toggleUpperCellUp()));
 
         // D-Pad Left: Opens hood gate
@@ -171,6 +171,7 @@ public abstract class BioBuzzAllianceFireControlTeleOp extends NextOpMode {
 
         follower.update();
         Pose pose = follower.pose();
+        goalSelector.update(pose.y());
 
         // Front Shooter Fire Control SOTM calculation & update
         BioBuzzFireControl.Solution solution = fireControl.calculate(
@@ -214,38 +215,38 @@ public abstract class BioBuzzAllianceFireControlTeleOp extends NextOpMode {
         boolean shooterTrigger = shooterRequested && canFire;
         if (shooterTrigger != lastShooterTrigger) {
             bioBuzzFlywheelShooter.setSpinning(shooterTrigger).schedule();
-            robot.shooter.setSpinning(shooterTrigger).schedule();
             lastShooterTrigger = shooterTrigger;
         }
 
         if (telemetryTimer.milliseconds() >= TELEMETRY_PERIOD_MS) {
             telemetryTimer.reset();
+            double launcherX = pose.x() + LAUNCHER_FORWARD_OFFSET_INCHES * Math.cos(pose.heading()) - LAUNCHER_LEFT_OFFSET_INCHES * Math.sin(pose.heading());
+            double launcherY = pose.y() + LAUNCHER_FORWARD_OFFSET_INCHES * Math.sin(pose.heading()) + LAUNCHER_LEFT_OFFSET_INCHES * Math.cos(pose.heading());
+            double rpmError = bioBuzzFlywheelShooter.getTargetRpm() - bioBuzzFlywheelShooter.getCurrentRpm();
+
             Telemetry.log("Status", "Single Controller FireControl " + alliance);
-            Telemetry.log("Pose", String.format(Locale.US, "x=%.1f y=%.1f h=%.0f", pose.x(), pose.y(), Math.toDegrees(pose.heading())));
-            Telemetry.log("Goal", String.format(Locale.US, "(%.1f, %.1f) | %s", goalSelector.x(), goalSelector.y(), goalSelector.selectedCellLabel()));
-            Telemetry.log("Fire interlock", canFire ? "READY" : goalSelector.shotBlockReason(solution, pose.y()));
-
-            if (solution.isValid()) {
-                Telemetry.log("SOTM RPM", String.format(Locale.US, "%.0f", solution.rpm()));
-                Telemetry.log("RPM Trim", String.format(Locale.US, "%+.0f RPM", fireControl.getShotCalculator().getOffset()));
-                Telemetry.log("SOTM Heading", String.format(Locale.US, "%.1f deg", Math.toDegrees(solution.fieldHeadingRadians())));
-                Telemetry.log("SOTM Hood", String.format(Locale.US, "%.2f (TOP=0.00, BOTTOM=0.40)", solution.hoodPosition()));
-                Telemetry.log("Launcher-to-goal distance", String.format(Locale.US, "%.1f in", solution.launcherDistanceInches()));
-            }
-
-            Telemetry.log("Gate pos", String.format(Locale.US, "%.2f", robot.hoodGate.getGatePosition()));
-            Telemetry.log("Hood pos", String.format(Locale.US, "%.3f", robot.hoodGate.getHoodPosition()));
-            Telemetry.log("Target RPM", String.format(Locale.US, "%.1f", robot.shooter.getTargetRpm()));
-            Telemetry.log("Current RPM", String.format(Locale.US, "%.1f", robot.shooter.getCurrentRpm()));
-            Telemetry.log("Battery V", String.format(Locale.US, "%.2f", robot.shooter.getVoltage()));
-            Telemetry.log("At speed", "" + robot.shooter.atSpeed());
-            Telemetry.log("Loop ms", String.format(Locale.US, "%.1f", loopMs));
+            Telemetry.log("1. Alliance", alliance);
+            Telemetry.log("2. CELL Selection", goalSelector.selectedCellLabel());
+            Telemetry.log("3. Confirmation / Override", "Confirmed=" + goalSelector.isCellStateConfirmed() + " | Manual=" + goalSelector.isManualOverride());
+            Telemetry.log("4. Robot Pose", String.format(Locale.US, "x=%.1f in, y=%.1f in, h=%.1f°", pose.x(), pose.y(), Math.toDegrees(pose.heading())));
+            Telemetry.log("5. Launcher Position", String.format(Locale.US, "x=%.1f in, y=%.1f in", launcherX, launcherY));
+            Telemetry.log("6. Launcher-to-Goal Distance", String.format(Locale.US, "%.1f in (%.2f m)", solution.launcherDistanceInches(), solution.launcherDistanceInches() * 0.0254));
+            Telemetry.log("7. Aim Bearing", String.format(Locale.US, "%.1f°", Math.toDegrees(solution.fieldHeadingRadians())));
+            Telemetry.log("8. RPM Error", String.format(Locale.US, "%+.1f RPM (Target=%.0f, Current=%.0f)", rpmError, bioBuzzFlywheelShooter.getTargetRpm(), bioBuzzFlywheelShooter.getCurrentRpm()));
+            Telemetry.log("9. Hood Target Position", String.format(Locale.US, "%.3f (95°=0.00, 60°=0.40)", solution.hoodPosition()));
+            Telemetry.log("10. Flight Time", String.format(Locale.US, "%.3f s", solution.timeOfFlightSeconds()));
+            Telemetry.log("11. Battery Voltage", String.format(Locale.US, "%.2f V", bioBuzzFlywheelShooter.getVoltage()));
+            Telemetry.log("12. Solution Validity", solution.isValid() ? "VALID" : "INVALID");
+            Telemetry.log("13. Blocking Reasons", canFire ? "NONE (READY TO FIRE)" : goalSelector.shotBlockReason(solution, pose.y()));
+            Telemetry.log("14. System Status", String.format(Locale.US, "AtSpeed=%s | Loop=%.1f ms", bioBuzzFlywheelShooter.atSpeed(), loopMs));
         }
     }
 
     @Override
     public void end() {
         Telemetry.log("Status", "End");
+        bioBuzzFlywheelShooter.setSpinning(false).schedule();
+        bioBuzzFlywheelShooter.update(null);
         robot.shooter.setSpinning(false).schedule();
         robot.intakeTransfer.stop().schedule();
     }

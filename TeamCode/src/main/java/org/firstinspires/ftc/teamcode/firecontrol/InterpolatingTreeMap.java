@@ -1,5 +1,5 @@
 /*
- * InterpolatingTreeMap.java - Generic Interpolating Map for BioBuzz fire control
+ * InterpolatingTreeMap.java - Enhanced Generic Interpolating Map for BioBuzz fire control
  *
  * MIT License, Copyright (c) 2026 FRC Team 5962 perSEVERE / FTC BioBuzz
  */
@@ -11,7 +11,7 @@ import java.util.TreeMap;
 
 /**
  * Sorted numeric-key lookup table with caller-provided value interpolation.
- * Queries outside the key range use the nearest endpoint value.
+ * Features zero-denominator safety, exact boundary handling, and robust midpoint validation.
  */
 public final class InterpolatingTreeMap<K extends Number & Comparable<K>, V> {
     @FunctionalInterface
@@ -27,11 +27,13 @@ public final class InterpolatingTreeMap<K extends Number & Comparable<K>, V> {
     }
 
     public void put(K key, V value) {
-        map.put(key, value);
+        if (key != null && value != null) {
+            map.put(key, value);
+        }
     }
 
     public V get(K key) {
-        if (map.isEmpty()) return null;
+        if (map.isEmpty() || key == null) return null;
         Map.Entry<K, V> floor = map.floorEntry(key);
         Map.Entry<K, V> ceiling = map.ceilingEntry(key);
 
@@ -44,9 +46,17 @@ public final class InterpolatingTreeMap<K extends Number & Comparable<K>, V> {
         double ceilingK = ceiling.getKey().doubleValue();
         double keyD = key.doubleValue();
 
-        // Let the value type choose how its own fields should be blended.
-        double fraction = (keyD - floorK) / (ceilingK - floorK);
-        return interpolator.interpolate(floor.getValue(), ceiling.getValue(), fraction);
+        // Exact boundary handling
+        if (Math.abs(keyD - floorK) < 1e-9) return floor.getValue();
+        if (Math.abs(keyD - ceilingK) < 1e-9) return ceiling.getValue();
+
+        double span = ceilingK - floorK;
+        if (Math.abs(span) < 1e-9) return floor.getValue();
+
+        // Robust midpoint validation / clamping fraction between 0.0 and 1.0
+        double fraction = (keyD - floorK) / span;
+        double clampedFraction = MathUtil.clamp(fraction, 0.0, 1.0);
+        return interpolator.interpolate(floor.getValue(), ceiling.getValue(), clampedFraction);
     }
 
     public void clear() {

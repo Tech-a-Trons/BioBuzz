@@ -1,9 +1,7 @@
 /*
- * FTC-compatible distance lookup table adapted for BioBuzz from frc-fire-control.
- * Original project: https://github.com/eeveemara/frc-fire-control
+ * ShotTable.java - Enhanced distance lookup table adapted for BioBuzz
  *
- * MIT License, Copyright (c) 2026 FRC Team 5962 perSEVERE.
- * See LICENSE in this folder.
+ * MIT License, Copyright (c) 2026 FRC Team 5962 perSEVERE / FTC BioBuzz
  */
 package org.firstinspires.ftc.teamcode.firecontrol;
 
@@ -12,7 +10,7 @@ import java.util.TreeMap;
 
 /**
  * Interpolates BioBuzz's measured shot settings by launcher-to-target distance.
- * Distance is in inches, matching this project's Pedro Pathing pose units.
+ * Features zero-denominator safety, exact boundary handling, and robust midpoint validation.
  */
 public final class ShotTable {
     private final TreeMap<Double, ShotParameters> entries = new TreeMap<>();
@@ -34,8 +32,16 @@ public final class ShotTable {
         if (low == null || high == null) return null;
         if (low.getKey().doubleValue() == high.getKey().doubleValue()) return low.getValue();
 
-        double fraction = (distanceInches - low.getKey()) / (high.getKey() - low.getKey());
-        return ShotParameters.interpolate(low.getValue(), high.getValue(), fraction);
+        // Exact boundary handling
+        if (Math.abs(distanceInches - low.getKey()) < 1e-9) return low.getValue();
+        if (Math.abs(distanceInches - high.getKey()) < 1e-9) return high.getValue();
+
+        double span = high.getKey() - low.getKey();
+        if (Math.abs(span) < 1e-9) return low.getValue();
+
+        double fraction = (distanceInches - low.getKey()) / span;
+        double clampedFraction = MathUtil.clamp(fraction, 0.0, 1.0);
+        return ShotParameters.interpolate(low.getValue(), high.getValue(), clampedFraction);
     }
 
     public boolean isEmpty() { return entries.isEmpty(); }

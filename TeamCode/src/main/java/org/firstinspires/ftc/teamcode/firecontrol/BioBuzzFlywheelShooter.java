@@ -39,9 +39,9 @@ public class BioBuzzFlywheelShooter implements Mechanism {
     private static final double REF_VOLTAGE = 12.6; // Voltage used to calibrate nominal motor power
     private static final double VOLTAGE_READ_PERIOD = 1.0; // Battery voltage refresh interval (seconds)
 
-    private static final double ABS_MIN_RPM = 850; // Lowest permitted flywheel target
+    private static final double ABS_MIN_RPM = 0; // Allow tuning below 850 RPM down to 0
     private static final double ABS_MAX_RPM = 4400; // Safety ceiling for the revised shot table
-    private static final double DEFAULT_RPM = 1350; // Fallback target when no valid shot solution is available
+    private static final double DEFAULT_RPM = 850; // Fallback target when no valid shot solution is available
     private static final double DEG_PER_SEC_PER_RPM = 6.0; // Convert motor encoder degrees/second to RPM
 
     private static final double VELOCITY_SCALE = 1.0; // Scale encoder velocity if the encoder reports a geared value
@@ -159,10 +159,11 @@ public class BioBuzzFlywheelShooter implements Mechanism {
         if (!enabled) {
             power = 0;
             write(0);
+            loopTimer.reset();
             return;
         }
 
-        double dt = loopTimer.seconds();
+        double dt = Math.min(loopTimer.seconds(), 0.1);
         loopTimer.reset();
 
         double calculatedRpm = DEFAULT_RPM;
@@ -197,10 +198,15 @@ public class BioBuzzFlywheelShooter implements Mechanism {
         // instead of moving the RPM setpoint away from the shot-table value.
         double targetDegPerSec = targetRpm * DEG_PER_SEC_PER_RPM;
         double error = targetDegPerSec - currentDegPerSec;
-        double nominalPower = kS + kV * targetDegPerSec + kP * error;
+        double nominalPower = (targetRpm > 0) ? (kS + kV * targetDegPerSec + kP * error) : 0.0;
         double powerVoltage = Double.isFinite(voltage) && voltage > 1.0 ? voltage : REF_VOLTAGE;
         double voltageScale = REF_VOLTAGE / powerVoltage;
-        power = Range.clip(nominalPower * voltageScale, 0, 1);
+        double desiredPower = Range.clip(nominalPower * voltageScale, 0, 1);
+
+        // Slew-rate limit power to prevent violent instantaneous startup torque kicks or reverse jolts
+        double maxPowerDelta = 4.0 * dt; // Ramps 0 to 1 over ~0.25 seconds
+        power = Range.clip(desiredPower, power - maxPowerDelta, power + maxPowerDelta);
+        power = Range.clip(power, 0, 1);
         write(power);
     }
 

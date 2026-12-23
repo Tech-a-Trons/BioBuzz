@@ -8,20 +8,48 @@ Use Pedro Pathing to drive while tuning the flywheel's manual RPM target and kP 
 
 ## Gamepad 1 Controls
 
+Press **Start (Options)** or **Touchpad** to toggle between **TUNER** mode (default) and **TELEOP** mode.
+
+### Always Active (Both Modes)
+
 | Button / Control | Function | Description |
 | --- | --- | --- |
 | **Left Stick Y / X** | Drive Robot | Move and strafe across the field. |
 | **Right Stick X** | Rotate Robot | Turn the robot left or right. |
-| **Right Trigger (R2)** | Spin Flywheel | Run outtake motors at target RPM. |
-| **Left Trigger (L2)** | Shoot Test Sample | Open gate and run intake/transfer feed. |
+| **Right Stick Y** | Move Hood (Manual) | Continuously adjusts hood between `0.00` (up / steeper) and `0.40` (down / flatter); switches hood to `MANUAL`. |
+| **Right Trigger (R2)** | Spin Flywheel | Hold to run outtake motors at target RPM. |
+| **Left Trigger (L2)** | Feed Sample | Opens gate, waits 250 ms, then feeds (blocked on opposite field half). Holds to feed in TUNER mode; latches in TELEOP mode. |
+| **R3 / L3 (Stick Clicks)** | Live RPM Trim | Adjust requested RPM by +/- 25 RPM. |
+| **Start (Options) / Touchpad** | Mode Toggle | Switch between TUNER and TELEOP control modes. |
+
+### TUNER Mode (Default)
+
+| Button / Control | Function | Description |
+| --- | --- | --- |
 | **D-Pad Up / Down** | Coarse RPM Adjust | Adjust requested RPM by +/- 25 RPM. |
 | **D-Pad Right / Left** | Fine RPM Adjust | Adjust requested RPM by +/- 5 RPM. |
 | **R1 / L1 Bumpers** | Live kP Adjust | Adjust kP feedback gain by +/- 0.000005. |
-| **Cross (A)** | Save Point 1 (Near) | Record near field coordinates, distance, and RPM. |
-| **Circle (B)** | Save Point 2 (Far) | Record far field coordinates, distance, and RPM. |
+| **Cross (A)** | Save Point 1 (Near) | Record near field coordinates, distance, RPM, and hood position. |
+| **Circle (B)** | Save Point 2 (Far) | Record far field coordinates, distance, RPM, and hood position. |
 | **Square (X)** | Clear Points | Reset recorded calibration points. |
 | **Triangle (Y)** | Reset RPM | Reset target RPM to default (1350 RPM). |
-| **Back** | Select Upward CELL | First press confirms upper CELL up; later presses toggle upper/lower. Test feeding is blocked until confirmed and from the opposite field half. |
+| **Back** | Hood AUTO / MANUAL | Toggle hood between automatic `ShotLUT` tracking and manual control. |
+
+### TELEOP Mode (Matches `BioBuzzAllianceFireControlTeleOp`)
+
+| Button / Control | Function | Description |
+| --- | --- | --- |
+| **Cross (A)** | Collect | Run intake and transfer to collect (`intake=1, transfer=1`) and cancel pending feed. |
+| **Square (X)** | Transfer | Run transfer only (`intake=0, transfer=-1`). |
+| **Circle (B)** | Repel | Reverse intake and transfer (`intake=-1, transfer=1`). |
+| **Triangle (Y)** | Toggle/Confirm CELL | Toggle/confirm upward CELL selection (`goalSelector.toggleUpperCellUp()`). |
+| **D-Pad Up / Down** | Hood Step (Manual) | Step hood position by `±0.01` (`MANUAL` mode). |
+| **R1 Bumper** | Feed Slow | Run slow feed (`intake=1, transfer=-0.8`) and close gate. |
+| **L1 Bumper** | Stop & Close Gate | Stop intake/transfer, close gate, and cancel pending feed. |
+| **D-Pad Left** | Open Gate | Open the hood gate (`0.0`). |
+| **D-Pad Right / Back** | Reset Pose | Reset Pedro pose to the alliance starting pose. |
+
+The hood servo tracks `ShotLUT` automatically in `AUTO` mode whenever launcher-to-goal distance is within 20–110 inches, and stays within `0.00–0.40` in `MANUAL` mode.
 
 ---
 

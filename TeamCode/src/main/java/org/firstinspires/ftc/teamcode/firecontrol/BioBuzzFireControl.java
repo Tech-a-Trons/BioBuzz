@@ -94,6 +94,23 @@ public final class BioBuzzFireControl {
         return selector.getGoalPosition();
     }
 
+    public enum HoodMode {
+        FIXED_HOOD,
+        DYNAMIC_HOOD
+    }
+
+    private HoodMode hoodMode = HoodMode.DYNAMIC_HOOD;
+
+    public void setHoodMode(HoodMode hoodMode) {
+        if (hoodMode != null) {
+            this.hoodMode = hoodMode;
+        }
+    }
+
+    public HoodMode getHoodMode() {
+        return hoodMode;
+    }
+
     /**
      * Calculate BioBuzz firing solution using target Translation2d.
      */
@@ -167,7 +184,90 @@ public final class BioBuzzFireControl {
         }
 
         double fieldHeading = Math.atan2(aimY - launcherY, aimX - launcherX);
-        return new Solution(true, parameters.rpm(), parameters.hoodPosition(),
+        double hoodPos = (hoodMode == HoodMode.FIXED_HOOD) ? 0.0 : parameters.hoodPosition();
+        return new Solution(true, parameters.rpm(), hoodPos,
+                fieldHeading, parameters.timeOfFlightSeconds(), distance);
+    }
+
+    /**
+     * Calculates firing solution with explicit turret pivot offset, turret rotation angle,
+     * ball exit offset from turret pivot, and exit height. Avoids double-applying offsets or rotations.
+     */
+    public Solution calculateTurret(Pose pose, double dtSeconds, double goalXInches, double goalYInches,
+                                    double turretPivotForwardOffsetInches, double turretPivotLeftOffsetInches,
+                                    double turretAngleRadians,
+                                    double ballExitForwardOffsetInches, double ballExitLeftOffsetInches,
+                                    double ballExitHeightInches) {
+        if (pose == null || !finite(pose.x(), pose.y(), pose.heading(),
+                goalXInches, goalYInches, turretPivotForwardOffsetInches, turretPivotLeftOffsetInches,
+                turretAngleRadians, ballExitForwardOffsetInches, ballExitLeftOffsetInches, ballExitHeightInches)) {
+            resetPoseHistory();
+            return Solution.INVALID;
+        }
+
+        updateVelocity(pose, dtSeconds);
+        if (!havePreviousPose || Math.hypot(velocityX, velocityY) > MAX_CALIBRATED_SPEED_IN_PER_SEC) {
+            return Solution.INVALID;
+        }
+
+        double heading = pose.heading();
+        double cosH = Math.cos(heading);
+        double sinH = Math.sin(heading);
+
+        // 1. Turret pivot position in field coordinates
+        double pivotOffsetX = turretPivotForwardOffsetInches * cosH - turretPivotLeftOffsetInches * sinH;
+        double pivotOffsetY = turretPivotForwardOffsetInches * sinH + turretPivotLeftOffsetInches * cosH;
+        double pivotX = pose.x() + pivotOffsetX;
+        double pivotY = pose.y() + pivotOffsetY;
+
+        // 2. Actual turret rotation angle in field coordinates
+        double turretFieldAngle = heading + turretAngleRadians;
+        double cosT = Math.cos(turretFieldAngle);
+        double sinT = Math.sin(turretFieldAngle);
+
+        // 3. Ball exit position in field coordinates from turret pivot
+        double exitOffsetX = ballExitForwardOffsetInches * cosT - ballExitLeftOffsetInches * sinT;
+        double exitOffsetY = ballExitForwardOffsetInches * sinT + ballExitLeftOffsetInches * cosT;
+        double launcherX = pivotX + exitOffsetX;
+        double launcherY = pivotY + exitOffsetY;
+
+        // 4. Launcher velocity incorporating chassis velocity and robot rotation omega
+        double launchVelocityX = velocityX - angularVelocity * (launcherY - pose.y());
+        double launchVelocityY = velocityY + angularVelocity * (launcherX - pose.x());
+
+        double aimX = goalXInches;
+        double aimY = goalYInches;
+        double distance = Math.hypot(aimX - launcherX, aimY - launcherY);
+        ShotParameters parameters = shotTable.get(distance);
+        if (parameters == null) {
+            double calcRpm = shotCalculator.getBaseRPM(distance);
+            if (calcRpm <= 0) return Solution.INVALID;
+            parameters = new ShotParameters(calcRpm, shotCalculator.getHoodPosition(distance), shotCalculator.getTimeOfFlight(distance));
+        }
+
+        double latencySeconds = Double.isFinite(LOOP_AND_FEEDER_LATENCY_SECONDS)
+                ? Math.max(0.0, LOOP_AND_FEEDER_LATENCY_SECONDS) : 0.0;
+        for (int i = 0; i < MAX_SOLVE_ITERATIONS; i++) {
+            double predictionSeconds = parameters.timeOfFlightSeconds() + latencySeconds;
+            aimX = goalXInches - launchVelocityX * predictionSeconds;
+            aimY = goalYInches - launchVelocityY * predictionSeconds;
+            double nextDistance = Math.hypot(aimX - launcherX, aimY - launcherY);
+            ShotParameters next = shotTable.get(nextDistance);
+            if (next == null) {
+                double calcRpm = shotCalculator.getBaseRPM(nextDistance);
+                if (calcRpm <= 0) return Solution.INVALID;
+                next = new ShotParameters(calcRpm, shotCalculator.getHoodPosition(nextDistance), shotCalculator.getTimeOfFlight(nextDistance));
+            }
+
+            double distanceChange = Math.abs(nextDistance - distance);
+            distance = nextDistance;
+            parameters = next;
+            if (distanceChange <= DISTANCE_CONVERGENCE_INCHES) break;
+        }
+
+        double fieldHeading = Math.atan2(aimY - launcherY, aimX - launcherX);
+        double hoodPos = (hoodMode == HoodMode.FIXED_HOOD) ? 0.0 : parameters.hoodPosition();
+        return new Solution(true, parameters.rpm(), hoodPos,
                 fieldHeading, parameters.timeOfFlightSeconds(), distance);
     }
 

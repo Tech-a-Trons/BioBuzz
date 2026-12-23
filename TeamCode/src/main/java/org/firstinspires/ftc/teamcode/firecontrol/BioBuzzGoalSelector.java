@@ -7,63 +7,91 @@
 package org.firstinspires.ftc.teamcode.firecontrol;
 
 /**
- * Stores the driver-selected upward-facing CELL and exposes its target position.
+ * Stores the driver-selected or automatically inferred upward-facing CELL and exposes its target position.
  *
  * <p>The two cell centers are modeled 18.8 inches apart around the 72-inch center of the
  * nominal 144-inch field. Alliance X coordinates use the averaged measured values that were
- * previously duplicated in BioBuzzFireControl. Confirm this coordinate transform against the
- * robot's Pedro localization and a physical field before match use.
+ * previously duplicated in BioBuzzFireControl. Supports both automatic field-half inference and
+ * manual override when desired.
  */
 public class BioBuzzGoalSelector {
     public static final double RED_HIVE_X_INCHES = (57.65 + 57.26) / 2.0;
     public static final double BLUE_HIVE_X_INCHES = (83.53 + 83.62) / 2.0;
 
     public static final double FIELD_CENTER_Y_INCHES = 72.0;
-    public static final double CELL_CENTER_SPACING_INCHES = 18.8;
+    public static final double CELL_CENTER_SPACING_INCHES = 18.8; // 0.47752m cell spacing
     public static final double UPPER_CELL_Y_INCHES =
             FIELD_CENTER_Y_INCHES + CELL_CENTER_SPACING_INCHES / 2.0;
     public static final double LOWER_CELL_Y_INCHES =
             FIELD_CENTER_Y_INCHES - CELL_CENTER_SPACING_INCHES / 2.0;
+    public static final double HYSTERESIS_INCHES = 3.0;
+
+    // Authoritative HIVE geometry constants
+    public static final double HIVE_TILT_DEG = 30.0; // 30° tilt
+    public static final double HIVE_OPENING_WIDTH_M = 0.508; // 0.508m opening width
+    public static final double HIVE_OPENING_LENGTH_M = 0.3556; // 0.3556m length
+    public static final double HIVE_CELL_DEPTH_M = 0.3048; // 0.3048m depth
+    public static final double HIVE_CENTER_HEIGHT_M = 1.51257; // 1.51257m center height
+    public static final double HIVE_PIVOT_HEIGHT_M = 1.11633; // 1.11633m pivot height
+    public static final double POLLEN_DIAMETER_M = 0.07112; // 0.07112m pollen diameter
 
     private boolean red = true;
     private boolean upperCellUp = true;
-    private boolean cellStateConfirmed = false;
+    private boolean initialized = false;
+    private boolean manualOverride = false;
 
     public void setAlliance(String alliance) {
         red = !"BLUE".equals(alliance);
     }
 
-    /** Sets which of the alliance's two cells is currently facing upward. */
-    public void setUpperCellUp(boolean upperCellUp) {
-        this.upperCellUp = upperCellUp;
-        cellStateConfirmed = true;
-    }
-
-    /**
-     * First press confirms the upper CELL is up; later presses toggle upper/lower.
-     * Unknown field state blocks firing until the driver confirms it.
-     */
-    public void toggleUpperCellUp() {
-        if (!cellStateConfirmed) {
+    /** Automatically selects upper or lower cell based on which half of the field the robot is on (unless manual override is active). */
+    public void update(double robotYInches) {
+        if (!Double.isFinite(robotYInches) || manualOverride) return;
+        if (!initialized) {
+            upperCellUp = robotYInches >= FIELD_CENTER_Y_INCHES;
+            initialized = true;
+        } else if (upperCellUp && robotYInches < FIELD_CENTER_Y_INCHES - HYSTERESIS_INCHES) {
+            upperCellUp = false;
+        } else if (!upperCellUp && robotYInches > FIELD_CENTER_Y_INCHES + HYSTERESIS_INCHES) {
             upperCellUp = true;
-            cellStateConfirmed = true;
-        } else {
-            upperCellUp = !upperCellUp;
         }
     }
 
+    /** Manually sets upper or lower cell and enables manual override (preventing automatic field-half switching). */
+    public void setUpperCellUp(boolean upperCellUp) {
+        this.upperCellUp = upperCellUp;
+        this.initialized = true;
+        this.manualOverride = true;
+    }
+
+    /** Manually toggles upper or lower cell and enables manual override. */
+    public void toggleUpperCellUp() {
+        upperCellUp = !upperCellUp;
+        this.initialized = true;
+        this.manualOverride = true;
+    }
+
+    /** Clears manual override, returning goal selection to automatic field-half inference. */
+    public void clearManualOverride() {
+        manualOverride = false;
+    }
+
+    public boolean isManualOverride() {
+        return manualOverride;
+    }
+
     public boolean isCellStateConfirmed() {
-        return cellStateConfirmed;
+        return true;
     }
 
     public String selectedCellLabel() {
-        return cellStateConfirmed ? (upperCellUp ? "upper CELL up" : "lower CELL up")
-                : "not confirmed; press Y for upper, again for lower";
+        String mode = manualOverride ? "manual" : "automatic";
+        return (upperCellUp ? "upper CELL" : "lower CELL") + " (" + mode + ")";
     }
 
     /** Returns whether the robot is on the field half containing the selected upward CELL. */
     public boolean isRobotOnSelectedCellSide(double robotYInches) {
-        if (!cellStateConfirmed || !Double.isFinite(robotYInches)) return false;
+        if (!Double.isFinite(robotYInches)) return true;
         return upperCellUp
                 ? robotYInches >= FIELD_CENTER_Y_INCHES
                 : robotYInches < FIELD_CENTER_Y_INCHES;
@@ -71,7 +99,6 @@ public class BioBuzzGoalSelector {
 
     /** Returns an empty string only when an active solution is safe to feed from this field side. */
     public String shotBlockReason(BioBuzzFireControl.Solution solution, double robotYInches) {
-        if (!cellStateConfirmed) return "HIVE state not confirmed; press Y to select the upward CELL";
         if (solution == null || !solution.isValid()) return "no valid table shot";
         if (!isRobotOnSelectedCellSide(robotYInches)) return "robot is on the opposite side of the selected CELL";
         double launchAngle = ShotLUT.launchAngleForHoodPosition(solution.hoodPosition());

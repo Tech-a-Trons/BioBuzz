@@ -35,7 +35,7 @@ This folder contains the alliance TeleOp OpModes for FTC BioBuzz equipped with a
 - **L1 Bumper**: Stop intake/transfer, close gate & raise flower ramp.
 - **D-Pad Left**: Open hood gate.
 - **D-Pad Right / Options**: Reset alliance starting pose.
-- **Y**: Confirm the upper CELL is up on first press; later presses toggle between upper and lower. Firing remains blocked until the HIVE state is confirmed.
+- **Automatic Hive Selection**: The HIVE (upper or lower cell) is automatically selected based on which half of the field the robot is on, using the alliance color selected in the separate Opmodes.
 - **L2 Trigger**: Request gate/feed after 250 ms; feed is blocked if the selected CELL is on the opposite field half or the shot is invalid/over 85°.
 - **R2 Trigger**: Hold to spin flywheel and enable **Turret SOTM Tracking** when the fire interlock is ready.
 - **R3 (Right Stick Click)**: Live RPM Trim **+25 RPM**.
