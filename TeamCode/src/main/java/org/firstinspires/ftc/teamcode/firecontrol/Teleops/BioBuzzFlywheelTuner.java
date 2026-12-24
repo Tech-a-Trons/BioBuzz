@@ -70,9 +70,9 @@ public class BioBuzzFlywheelTuner extends LinearOpMode {
 
     private static final double GATE_OPEN = 0.0;
     private static final double GATE_CLOSED = 0.25;
-    private static final double HOOD_UP = 0.29;
-    private static final double HOOD_MIN_POS = 0.0;
-    private static final double HOOD_MAX_POS = 0.40;
+    private static final double HOOD_UP = 0.15;
+    private static final double HOOD_MIN_POS = 0.29;
+    private static final double HOOD_MAX_POS = 0.15;
     private static final double HOOD_STEP = 0.01;
     private static final double HOOD_STICK_SPEED = 0.25; // servo units per second at full stick
     private static final double HOOD_STICK_DEADZONE = 0.15;

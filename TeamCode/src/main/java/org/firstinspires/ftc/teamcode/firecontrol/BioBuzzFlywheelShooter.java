@@ -22,7 +22,7 @@ import dev.nextftc.robot.Mechanism;
 
 /**
  * Runs the two flywheel motors (outtakeleft and outtakeright) from an SOTM distance-based RPM target,
- * with voltage compensation and encoder feedback.
+ * with encoder feedback. Voltage compensation is disabled.
  */
 public class BioBuzzFlywheelShooter implements Mechanism {
     public static double kS = 0.1; // Base power to overcome static friction; tune for flywheel startup
@@ -136,7 +136,7 @@ public class BioBuzzFlywheelShooter implements Mechanism {
         return lut;
     }
 
-    /** Sets a manual RPM target. Motor power, rather than the RPM target, is voltage compensated. */
+    /** Sets a manual RPM target. */
     public double setManualTargetRpm(double rpm) {
         if (!Double.isFinite(rpm)) throw new IllegalArgumentException("rpm must be finite");
         manualTargetRpm = Range.clip(rpm, ABS_MIN_RPM, ABS_MAX_RPM);
@@ -152,6 +152,7 @@ public class BioBuzzFlywheelShooter implements Mechanism {
         return instant(() -> enabled = on);
     }
 
+    // Still reads the battery so telemetry works; it no longer affects motor power
     private void updateBatteryVoltage() {
         if (voltageSensor != null && voltageTimer.seconds() > VOLTAGE_READ_PERIOD) {
             double measuredVoltage = voltageSensor.getVoltage();
@@ -226,17 +227,21 @@ public class BioBuzzFlywheelShooter implements Mechanism {
         updateBatteryVoltage();
         targetRpm = Range.clip(calculatedRpm, ABS_MIN_RPM, ABS_MAX_RPM);
 
-        // The encoder closes the speed loop. Scale the requested motor power for battery voltage
-        // instead of moving the RPM setpoint away from the shot-table value.
+        // The encoder closes the speed loop.
         double targetDegPerSec = targetRpm * DEG_PER_SEC_PER_RPM;
         double error = targetDegPerSec - currentDegPerSec;
         double ffPower = (targetRpm > 0) ? (kS + kV * targetDegPerSec) : 0.0;
         double feedbackPower = kP * error;
         // Floor power at 25% of feedforward when active to prevent negative error from cutting motor power completely and dropping RPM
         double nominalPower = (targetRpm > 0) ? Math.max(ffPower * 0.25, ffPower + feedbackPower) : 0.0;
-        double powerVoltage = Double.isFinite(voltage) && voltage > 1.0 ? voltage : REF_VOLTAGE;
-        double voltageScale = REF_VOLTAGE / powerVoltage;
-        double desiredPower = Range.clip(nominalPower * voltageScale, 0, 1);
+
+        // Voltage compensation disabled. Original lines kept for reference:
+        // double powerVoltage = Double.isFinite(voltage) && voltage > 1.0 ? voltage : REF_VOLTAGE;
+        // double voltageScale = REF_VOLTAGE / powerVoltage;
+        // double desiredPower = Range.clip(nominalPower * voltageScale, 0, 1);
+
+        // Power is now used directly, with no battery scaling
+        double desiredPower = Range.clip(nominalPower, 0, 1);
 
         // Slew-rate limit power to prevent violent instantaneous startup torque kicks or reverse jolts
         double maxPowerDelta = 4.0 * dt; // Ramps 0 to 1 over ~0.25 seconds
