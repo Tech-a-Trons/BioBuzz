@@ -177,10 +177,10 @@ public class BioBuzzFlywheelShooter implements Mechanism {
         if (motorLeft == null && motorRight == null) return;
 
         double velocityDegPerSec;
-        if (motorLeft != null) {
-            velocityDegPerSec = motorLeft.getVelocity(AngleUnit.DEGREES);
-        } else {
+        if (motorRight != null) {
             velocityDegPerSec = motorRight.getVelocity(AngleUnit.DEGREES);
+        } else {
+            velocityDegPerSec = motorLeft.getVelocity(AngleUnit.DEGREES);
         }
 
         rawDegPerSec = velocityDegPerSec * VELOCITY_SCALE;
@@ -225,7 +225,8 @@ public class BioBuzzFlywheelShooter implements Mechanism {
         }
 
         updateBatteryVoltage();
-        targetRpm = Range.clip(calculatedRpm, ABS_MIN_RPM, ABS_MAX_RPM);
+        targetRpm = Range.clip(calculatedRpm * VoltageCompensation.rpmScale(voltage),
+                ABS_MIN_RPM, ABS_MAX_RPM);
 
         // The encoder closes the speed loop.
         double targetDegPerSec = targetRpm * DEG_PER_SEC_PER_RPM;

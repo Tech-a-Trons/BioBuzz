@@ -14,33 +14,43 @@ import org.firstinspires.ftc.teamcode.Season.Subsystems.TuffBot.Subsystems.comp1
 import org.firstinspires.ftc.teamcode.Season.TeleOp.PoseStorage;
 import org.firstinspires.ftc.teamcode.firecontrol.BioBuzzFlywheelShooter;
 import org.firstinspires.ftc.teamcode.firecontrol.BioBuzzGoalSelector;
+import org.firstinspires.ftc.teamcode.firecontrol.BioBuzzTurret;
+import org.firstinspires.ftc.teamcode.firecontrol.NewShooterLeds;
 
 @TeleOp(name = "Simple Flywheel Tuner")
 public class BioBuzzSimpleTuner extends LinearOpMode {
-    private static final double TURRET_POS = 0.5;
-    private static final double WALL_SHOT_RPM = 700; // straight shot, touching the field wall facing the goal
-    // Second recorded shot: about one tile out from the wall spot (approx. x=59, y=24)
-    private static final double CLOSE_SHOT_RPM = 635, CLOSE_SHOT_HOOD = 0.11;
-    // Closest shot: x=58.16, y=30.15, heading 90
-    private static final double CLOSEST_SHOT_RPM = 625, CLOSEST_SHOT_HOOD = 0.09;
-    // Fit through y=8 (wall), y=22.49, y=30.15 at x about 58. Only valid on that line.
-    private static double rpmForY(double y) {
-        y = Range.clip(y, 8.0, 30.15);
-        return 0.14358 * y * y - 8.8636 * y + 761.72;
-    }
-    private static double hoodForY(double y) {
-        y = Range.clip(y, 8.0, 30.15);
-        return 0.00002856 * y * y - 0.0041144 * y + 0.188088;
-    }
+    private static final double TURRET_INIT_POS = 0.53;
+
+    // Calibration shots: field position, RPM, hood
+    private static final double WALL_X = 58.0, WALL_Y = 8.0, WALL_SHOT_RPM = 700, WALL_SHOT_HOOD = 0.157;
+    private static final double CLOSE_X = 59.0, CLOSE_Y = 22.49, CLOSE_SHOT_RPM = 635, CLOSE_SHOT_HOOD = 0.11;
+    private static final double CLOSEST_X = 58.16, CLOSEST_Y = 30.15, CLOSEST_SHOT_RPM = 625, CLOSEST_SHOT_HOOD = 0.09;
+
     private static final double KP = 0.000144;
     private static final double HOOD_MIN = 0.09, HOOD_MAX = 0.29, HOOD_STEP = 0.01;
 
+    // Hood assist: moves the hood while the flywheel is off its target speed
+    private static final double HOOD_PER_RPM = 0;             // off until the encoder reads; then try 0.0004
+    private static final double ASSIST_DEADBAND_RPM = 20;     // ignore small speed noise
+    private static final double MAX_HOOD_ASSIST = 0.03;
+    private static final double SETTLED_ERROR_RPM = 0;        // target minus current on a good, settled shot
+
     private static final double GATE_OPEN = 0.0, GATE_CLOSED = 0.25;
-    private static final double HOOD_START = 0.157;
 
     private static final Pose START_RED = new Pose(55.0, 8.0, Math.toRadians(90));
     private static final Pose START_BLUE = new Pose(70.75, 8.6, Math.toRadians(270));
     private static final Pose FALLBACK_BLUE = new Pose(72.0, 72.0, Math.toRadians(-90));
+
+    // Distance from each calibration spot to the goal, filled in at init
+    private double wallDist, closeDist, closestDist;
+
+    // Quadratic through the three calibration shots, held at the end values outside that range
+    private double fitByDistance(double d, double wall, double close, double closest) {
+        d = Range.clip(d, Math.min(wallDist, closestDist), Math.max(wallDist, closestDist));
+        return wall * (d - closeDist) * (d - closestDist) / ((wallDist - closeDist) * (wallDist - closestDist))
+                + close * (d - wallDist) * (d - closestDist) / ((closeDist - wallDist) * (closeDist - closestDist))
+                + closest * (d - wallDist) * (d - closeDist) / ((closestDist - wallDist) * (closestDist - closeDist));
+    }
 
     @Override
     public void runOpMode() throws InterruptedException {
@@ -50,29 +60,45 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
         Pose fallback = goal.isRedAlliance() ? START_RED : FALLBACK_BLUE;
         follower.setPose(PoseStorage.pose != null ? PoseStorage.pose : fallback);
 
+        // Measure the calibration distances against the goal used from that side
+        goal.update(WALL_Y);
+        wallDist = Math.hypot(goal.x() - WALL_X, goal.y() - WALL_Y);
+        closeDist = Math.hypot(goal.x() - CLOSE_X, goal.y() - CLOSE_Y);
+        closestDist = Math.hypot(goal.x() - CLOSEST_X, goal.y() - CLOSEST_Y);
+
         Drivetrain drivetrain = new Drivetrain();
         drivetrain.init(hardwareMap);
         BioBuzzFlywheelShooter shooter = new BioBuzzFlywheelShooter();
         shooter.init(hardwareMap, follower, goal);
+        NewShooterLeds leds = new NewShooterLeds();
+        leds.init(hardwareMap, shooter);
 
         DcMotor intake = hardwareMap.tryGet(DcMotor.class, "intake");
         DcMotor transfer = hardwareMap.tryGet(DcMotor.class, "transfer");
         Servo gate = hardwareMap.tryGet(Servo.class, "gate");
         Servo hood = hardwareMap.tryGet(Servo.class, "hood");
-        Servo turret1 = findServo("turret", "turret1", "turretleft", "turretLeft");
-        Servo turret2 = findServo("turret2", "turretright", "turretRight");
+        BioBuzzTurret turret = new BioBuzzTurret();
+        turret.init(hardwareMap, follower, goal);
+        turret.setFireControl(null); // aim only: this OpMode controls the hood
+        // Hold the old position (0.53) during Init; aiming takes over after Play
+        for (String name : new String[]{"turret", "turret1", "turretleft", "turretLeft",
+                "turret2", "turretright", "turretRight"}) {
+            Servo servo = hardwareMap.tryGet(Servo.class, name);
+            if (servo != null) servo.setPosition(TURRET_INIT_POS);
+        }
 
         boolean tuning = true;
         boolean feedPending = false, holdFeed = false, lastSpin = false;
+        double rpmTrim = 0, hoodTrim = 0;
         double targetRpm = WALL_SHOT_RPM;
-        double hoodPos = HOOD_START;
+        double hoodPos = WALL_SHOT_HOOD;
         double intakePower = 0, transferPower = 0, gatePos = GATE_CLOSED;
         ElapsedTime feedTimer = new ElapsedTime();
 
         // Copies of the gamepad, used to detect new presses
         boolean lastToggle = false, lastUp = false, lastDown = false, lastLeft = false, lastRight = false;
         boolean lastRB = false, lastLB = false, lastY = false, lastBack = false, lastR3 = false;
-        boolean lastLT = false, lastA = false, lastB = false, lastX = false;
+        boolean lastLT = false;
 
         waitForStart();
 
@@ -81,6 +107,7 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
             Pose pose = follower.pose();
             goal.update(pose.y());
             drivetrain.drive(-gamepad1.left_stick_y, gamepad1.left_stick_x, gamepad1.right_stick_x);
+            turret.update(); // always aiming at the goal, in both modes
 
             boolean toggle = gamepad1.touchpad || (gamepad1.start && !gamepad1.a && !gamepad1.b);
             boolean up = gamepad1.dpad_up, down = gamepad1.dpad_down;
@@ -98,22 +125,18 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
                 gatePos = GATE_CLOSED;
             }
 
-            // Both modes: D-pad = RPM
-            if (up && !lastUp) targetRpm += 25;
-            if (down && !lastDown) targetRpm -= 25;
-            if (right && !lastRight) targetRpm += 5;
-            if (left && !lastLeft) targetRpm -= 5;
+            // Both modes: D-pad = RPM (a trim on top of the automatic value)
+            double rpmStep = 0;
+            if (up && !lastUp) rpmStep += 25;
+            if (down && !lastDown) rpmStep -= 25;
+            if (right && !lastRight) rpmStep += 5;
+            if (left && !lastLeft) rpmStep -= 5;
+            rpmTrim += rpmStep;
 
             if (tuning) {
-                // A = wall shot preset, B = closer shot preset
-                if (gamepad1.a && !lastA) { targetRpm = WALL_SHOT_RPM; hoodPos = HOOD_START; }
-                if (gamepad1.b && !lastB) { targetRpm = CLOSE_SHOT_RPM; hoodPos = CLOSE_SHOT_HOOD; }
-                if (gamepad1.x && !lastX) { targetRpm = CLOSEST_SHOT_RPM; hoodPos = CLOSEST_SHOT_HOOD; }
-                // Y = RPM and hood from the equations
-                if (y && !lastY) { targetRpm = rpmForY(pose.y()); hoodPos = hoodForY(pose.y()); }
                 // Bumpers = hood (lower value = steeper)
-                if (rb && !lastRB) hoodPos = Math.max(HOOD_MIN, hoodPos - HOOD_STEP);
-                if (lb && !lastLB) hoodPos = Math.min(HOOD_MAX, hoodPos + HOOD_STEP);
+                if (rb && !lastRB) hoodTrim -= HOOD_STEP;
+                if (lb && !lastLB) hoodTrim += HOOD_STEP;
             } else {
                 if (gamepad1.a) { intakePower = 1; transferPower = 1; feedPending = false; }
                 if (gamepad1.x) { intakePower = 0; transferPower = -1; }
@@ -132,26 +155,38 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
                 }
             }
 
+            // Automatic RPM and hood from the distance to the goal
+            double distance = Math.hypot(goal.x() - pose.x(), goal.y() - pose.y());
+            targetRpm = fitByDistance(distance, WALL_SHOT_RPM, CLOSE_SHOT_RPM, CLOSEST_SHOT_RPM) + rpmTrim;
+            hoodPos = Range.clip(
+                    fitByDistance(distance, WALL_SHOT_HOOD, CLOSE_SHOT_HOOD, CLOSEST_SHOT_HOOD) + hoodTrim,
+                    HOOD_MIN, HOOD_MAX);
+
             // Flywheel
             shooter.setKp(KP);
             boolean spin = gamepad1.right_trigger > 0.2;
             targetRpm = Range.clip(targetRpm, 200, 6000);
-            // Battery offset, only while shooting. targetRpm itself stays unchanged.
-            double offset = 0;
-            if (spin) {
-                double volts = shooter.getVoltage();
-                if (volts <= 12.3) offset = 20;
-                else if (volts >= 13.0) offset = -10;
-            }
-            shooter.setManualTargetRpm(targetRpm + offset);
+            shooter.setManualTargetRpm(targetRpm); // voltage compensation happens in the shooter
             if (spin != lastSpin) {
                 shooter.setSpinning(spin).schedule();
                 lastSpin = spin;
             }
             shooter.update();
+            leds.update();
+
+            // Too slow: flatten the hood (higher value). Too fast: steepen it.
+            // hoodPos is recalculated every loop, so this never accumulates.
+            double hoodAssist = 0;
+            if (spin) {
+                double shortfall = shooter.getTargetRpm() - shooter.getCurrentRpm() - SETTLED_ERROR_RPM;
+                double excess = Math.max(0, Math.abs(shortfall) - ASSIST_DEADBAND_RPM);
+                hoodAssist = Range.clip(Math.signum(shortfall) * excess * HOOD_PER_RPM,
+                        -MAX_HOOD_ASSIST, MAX_HOOD_ASSIST);
+                hoodPos = Range.clip(hoodPos + hoodAssist, HOOD_MIN, HOOD_MAX);
+            }
 
             // L2: open gate, wait 250 ms, feed. Hold in tuner, latched in teleop.
-            boolean canFeed = goal.isRobotOnSelectedCellSide(pose.y());
+            boolean canFeed = goal.isRobotOnSelectedCellSide(pose.y()) && turret.isOnTarget();
             if (lt && !lastLT && !feedPending && canFeed) {
                 gatePos = GATE_OPEN;
                 feedTimer.reset();
@@ -173,26 +208,38 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
 
             lastToggle = toggle;
             lastUp = up; lastDown = down; lastLeft = left; lastRight = right;
-            lastRB = rb; lastLB = lb; lastY = y; lastBack = back; lastR3 = r3; lastLT = lt; lastA = gamepad1.a; lastB = gamepad1.b; lastX = gamepad1.x;
+            lastRB = rb; lastLB = lb; lastY = y; lastBack = back; lastR3 = r3; lastLT = lt;
 
             if (intake != null) intake.setPower(intakePower);
             if (transfer != null) transfer.setPower(transferPower);
             if (gate != null) gate.setPosition(gatePos);
             if (hood != null) hood.setPosition(hoodPos);
-            if (turret1 != null) turret1.setPosition(TURRET_POS);
-            if (turret2 != null) turret2.setPosition(TURRET_POS);
 
-            double distance = Math.hypot(goal.x() - pose.x(), goal.y() - pose.y());
             telemetry.addData("Mode", tuning ? "TUNER" : "TELEOP");
             telemetry.addData("Target RPM", "%.0f", targetRpm);
-            telemetry.addData("Battery", "%.2f V (offset %+.0f RPM)", shooter.getVoltage(), offset);
+            for (String name : new String[]{"outtakeleft", "outtakeright"}) {
+                DcMotor m = hardwareMap.tryGet(DcMotor.class, name);
+                telemetry.addData(name + " ticks", m == null ? "not found" : String.valueOf(m.getCurrentPosition()));
+            }
+            Pose now = follower.pose();
+            telemetry.addData("Pose", "x %.1f  y %.1f  h %.1f",
+                    now.x(), now.y(), Math.toDegrees(now.heading()));
+            telemetry.addData("Turret", "%.1f deg, servo %.3f", turret.getTargetDeg(), turret.getServoPosition());
+            telemetry.addData("Trim", "%+.0f RPM, %+.3f hood", rpmTrim, hoodTrim);
+            telemetry.addData("Battery", "%.2f V", shooter.getVoltage());
+            telemetry.addData("RPM error", "%.0f", shooter.getTargetRpm() - shooter.getCurrentRpm());
+            telemetry.addData("Hood assist", "%+.3f", hoodAssist);
             telemetry.addData("Current RPM", "%.0f", shooter.getCurrentRpm());
             telemetry.addData("kP (fixed)", "%.6f", KP);
             telemetry.addData("Hood", "%.3f", hoodPos);
             telemetry.addData("Distance to goal", "%.1f in", distance);
+            telemetry.addData("Calibrated at", "%.1f / %.1f / %.1f in", wallDist, closeDist, closestDist);
             telemetry.addData("Feed", canFeed ? "ready" : "blocked: wrong field side");
+            telemetry.addData("Heading", "%.1f", Math.toDegrees(follower.pose().heading()));
+            telemetry.addData("Wrap", "side %d, offset %.1f",
+                    turret.getWrapSide(), BioBuzzTurret.WRAP_OFFSET_DEG);
             telemetry.addLine("D-pad: RPM | R2: spin | L2: feed");
-            telemetry.addLine(tuning ? "R1/L1: hood | A: wall shot | B: closer shot | X: closest | Y: equation" : "A/X/B/Y/R1/L1 as before | R3: gate | Back: reset pose");
+            telemetry.addLine(tuning ? "R1/L1: hood trim" : "A/X/B/Y/R1/L1 as before | R3: gate | Back: reset pose");
             telemetry.update();
         }
 
@@ -202,13 +249,5 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
         if (intake != null) intake.setPower(0);
         if (transfer != null) transfer.setPower(0);
         if (gate != null) gate.setPosition(GATE_CLOSED);
-    }
-
-    private Servo findServo(String... names) {
-        for (String name : names) {
-            Servo servo = hardwareMap.tryGet(Servo.class, name);
-            if (servo != null) return servo;
-        }
-        return null;
     }
 }
