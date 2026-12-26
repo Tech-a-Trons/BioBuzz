@@ -9,7 +9,7 @@ import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 
-/** Points the turret at the goal using Pedro pose. The servos do their own position control. */
+/** Points the turret at the nearer goal using Pedro pose. The servos do their own position control. */
 public class BioBuzzTurret {
 
     // Measured travel is about 340 degrees: -180 to +160 around center (servo 0.00 to 1.00).
@@ -50,6 +50,11 @@ public class BioBuzzTurret {
     private boolean wrapped = false; // already swung across for this pass through the dead zone
     private int wrapSide = 0; // side of the last swing: +1, -1, or 0 before any wrap
 
+    // Nearer-goal switching
+    private static final double FIELD = 141.5, SWITCH_MARGIN = 3.0;
+    private boolean highSide = false; // true = aiming at the goal in the high-y half
+    private double goalX, goalY;
+
     public void init(HardwareMap hardwareMap, Follower follower, BioBuzzGoalSelector goalSelector) {
         this.follower = follower;
         this.goalSelector = goalSelector;
@@ -62,6 +67,8 @@ public class BioBuzzTurret {
         targetDeg = 0;
         wrapped = false;
         wrapSide = 0;
+        Pose start = follower.pose();
+        highSide = start != null && start.y() > FIELD / 2;
         timer.reset();
     }
 
@@ -90,8 +97,13 @@ public class BioBuzzTurret {
         if (p == null || !Double.isFinite(p.x()) || !Double.isFinite(p.y())
                 || !Double.isFinite(p.heading())) return;
 
-        double goalX = goalSelector != null ? goalSelector.x() : BioBuzzGoalSelector.RED_HIVE_X_INCHES;
-        double goalY = goalSelector != null ? goalSelector.y() : BioBuzzGoalSelector.UPPER_CELL_Y_INCHES;
+        // Switch goals only once clearly past midfield, so it doesn't flicker
+        if (p.y() > FIELD / 2 + SWITCH_MARGIN) highSide = true;
+        else if (p.y() < FIELD / 2 - SWITCH_MARGIN) highSide = false;
+
+        double cellY = BioBuzzGoalSelector.UPPER_CELL_Y_INCHES;
+        goalX = goalSelector != null ? goalSelector.x() : BioBuzzGoalSelector.RED_HIVE_X_INCHES;
+        goalY = highSide ? Math.max(cellY, FIELD - cellY) : Math.min(cellY, FIELD - cellY);
 
         if (solution == null && fireControl != null) {
             solution = fireControl.calculate(p, dt, goalX, goalY, 0.0, 0.0);
@@ -133,6 +145,8 @@ public class BioBuzzTurret {
         if (turretServo2 != null) turretServo2.setPosition(servoPos);
     }
 
+    public double getGoalX()         { return goalX; }
+    public double getGoalY()         { return goalY; }
     public double getTargetDeg()     { return targetDeg; }
     public double getServoPosition() { return servoPos; }
     public double getHoodPosition()  { return hoodPos; }
