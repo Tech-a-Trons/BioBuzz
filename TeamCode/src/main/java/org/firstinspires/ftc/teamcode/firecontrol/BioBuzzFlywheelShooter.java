@@ -225,7 +225,7 @@ public class BioBuzzFlywheelShooter implements Mechanism {
         }
 
         updateBatteryVoltage();
-        targetRpm = Range.clip(calculatedRpm * VoltageCompensation.rpmScale(voltage),
+        targetRpm = Range.clip(calculatedRpm * 1,//VoltageCompensation.rpmScale(voltage),
                 ABS_MIN_RPM, ABS_MAX_RPM);
 
         // The encoder closes the speed loop.
