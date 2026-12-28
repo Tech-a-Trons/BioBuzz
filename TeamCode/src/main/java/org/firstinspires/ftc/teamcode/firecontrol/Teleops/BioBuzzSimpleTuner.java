@@ -28,7 +28,7 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
     private static final double CLOSE_X = 59.0, CLOSE_Y = 22.49, CLOSE_SHOT_RPM = 519, CLOSE_SHOT_HOOD = 0.11;
     private static final double CLOSEST_X = 58.16, CLOSEST_Y = 29, CLOSEST_SHOT_RPM = 497, CLOSEST_SHOT_HOOD = 0.085;
 
-    private static final double KP = 0.000164;
+    private static final double KP = 0.000174;
     private static final double KP_STEP = 0.00001;
     private static final double HOOD_MIN = 0.085, HOOD_MAX = 0.29, HOOD_STEP = 0.01;
 
@@ -198,7 +198,7 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
             boolean spin = gamepad1.right_trigger > 0.2;
             targetRpm = Range.clip(targetRpm, 200, 6000);
             if (spin && !lastSpin) spinVolts = battery.getVoltage(); // read before the motors load it
-            double compensatedRpm = targetRpm * voltageScale(spinVolts);
+            double compensatedRpm = (targetRpm * voltageScale(spinVolts)) ;
             // The shooter applies its own voltage scale, so divide it out here
             shooter.setManualTargetRpm(compensatedRpm / VoltageCompensation.rpmScale(shooter.getVoltage()));
             if (spin != lastSpin) {
