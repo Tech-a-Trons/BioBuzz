@@ -24,14 +24,14 @@ import org.firstinspires.ftc.teamcode.firecontrol.VoltageCompensation;
 public class BioBuzzSimpleTuner extends LinearOpMode {
     private static final double TURRET_INIT_POS = 0.53;
 
-    // Calibration shots: field position, RPM, hood
-    private static final double WALL_X = 58.0, WALL_Y = 8.0, WALL_SHOT_RPM = 553, WALL_SHOT_HOOD = 0.157;
-    private static final double CLOSE_X = 59.0, CLOSE_Y = 22.49, CLOSE_SHOT_RPM = 519, CLOSE_SHOT_HOOD = 0.11;
-    private static final double CLOSEST_X = 58.16, CLOSEST_Y = 29, CLOSEST_SHOT_RPM = 497, CLOSEST_SHOT_HOOD = 0.085;
+    // Calibration shots: field position, RPM at REF_VOLTS, hood
+    private static final double WALL_X = 58.0, WALL_Y = 8.0, WALL_SHOT_RPM = 3089, WALL_SHOT_HOOD = 0.137;
+    private static final double CLOSE_X = 59.0, CLOSE_Y = 22, CLOSE_SHOT_RPM = 2912, CLOSE_SHOT_HOOD = 0.091;
+    private static final double CLOSEST_X = 58.16, CLOSEST_Y = 29, CLOSEST_SHOT_RPM = 2947, CLOSEST_SHOT_HOOD = 0.045;
 
-    private static final double KP = 0.000174;
+    private static final double KP = 0.00024;
     private static final double KP_STEP = 0.00001;
-    private static final double HOOD_MIN = 0.085, HOOD_MAX = 0.29, HOOD_STEP = 0.01;
+    private static final double HOOD_MIN = 0.045, HOOD_MAX = 0.29, HOOD_STEP = 0.01;
 
     // Hood assist: moves the hood while the flywheel is off its target speed
     private static final double HOOD_PER_RPM = 0;             // off until the encoder reads; then try 0.0004
@@ -44,14 +44,29 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
     private static final Pose START_RED = new Pose(55.0, 8.0, Math.toRadians(90));
     private static final double HALF = 8.0, FIELD = 141.5; // HALF = robot center to bumper
 
-    // Voltage compensation, fitted to the shot data. The shot RPMs above are the 12.4 V values.
-    private static final double REF_VOLTS = 12.4, REF_SCALE = 0.911;
-    private static final double LOW_SLOPE = -0.1924, HIGH_SLOPE = -0.0228; // per volt below / above 12.4 V
-    private static final double MIN_VOLTS = 11.9, MAX_VOLTS = 13.1;       // measured range
+    // Voltage compensation: one straight line per calibration shot, fitted to the shot data.
+    //   RPM = SHOT_RPM + RPM_PER_VOLT * (volts - REF_VOLTS)
+    // The shot RPMs above are the 12.9 V values. Each line is held at its end values
+    // outside the voltages measured at that spot.
+    private static final double REF_VOLTS = 12.9;
+    private static final double WALL_RPM_PER_VOLT = -104.4, WALL_MIN_VOLTS = 12.57, WALL_MAX_VOLTS = 13.31;          // 3 shots
+    private static final double CLOSE_RPM_PER_VOLT = -226.6, CLOSE_MIN_VOLTS = 12.68, CLOSE_MAX_VOLTS = 13.28;       // 4 shots
+    private static final double CLOSEST_RPM_PER_VOLT = -547.6, CLOSEST_MIN_VOLTS = 12.83, CLOSEST_MAX_VOLTS = 13.04; // 2 shots
 
-    private double voltageScale(double volts) {
-        double v = Range.clip(volts, MIN_VOLTS, MAX_VOLTS);
-        return REF_SCALE + (v < REF_VOLTS ? LOW_SLOPE : HIGH_SLOPE) * (v - REF_VOLTS);
+    private static double rpmAtVolts(double volts, double shotRpm, double rpmPerVolt, double minVolts, double maxVolts) {
+        return shotRpm + rpmPerVolt * (Range.clip(volts, minVolts, maxVolts) - REF_VOLTS);
+    }
+
+    private static double wallRpm(double volts) {
+        return rpmAtVolts(volts, WALL_SHOT_RPM, WALL_RPM_PER_VOLT, WALL_MIN_VOLTS, WALL_MAX_VOLTS);
+    }
+
+    private static double closeRpm(double volts) {
+        return rpmAtVolts(volts, CLOSE_SHOT_RPM, CLOSE_RPM_PER_VOLT, CLOSE_MIN_VOLTS, CLOSE_MAX_VOLTS);
+    }
+
+    private static double closestRpm(double volts) {
+        return rpmAtVolts(volts, CLOSEST_SHOT_RPM, CLOSEST_RPM_PER_VOLT, CLOSEST_MIN_VOLTS, CLOSEST_MAX_VOLTS);
     }
 
     // Distance from each calibration spot to the goal, filled in at init
@@ -107,7 +122,7 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
         boolean feedPending = false, holdFeed = false, lastSpin = false;
         double rpmTrim = 0, hoodTrim = 0;
         double kp = KP;
-        double targetRpm = WALL_SHOT_RPM;
+        double targetRpm = wallRpm(spinVolts);
         double hoodPos = WALL_SHOT_HOOD;
         double intakePower = 0, transferPower = 0, gatePos = GATE_CLOSED;
         ElapsedTime feedTimer = new ElapsedTime();
@@ -158,8 +173,8 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
             }
 
             // Both modes: D-pad up/left = RPM +/-5
-            if (gamepad1.dpadUpWasPressed()) rpmTrim += 5;
-            if (gamepad1.dpadLeftWasPressed()) rpmTrim -= 5;
+            if (gamepad1.dpadUpWasPressed()) rpmTrim += 10;
+            if (gamepad1.dpadLeftWasPressed()) rpmTrim -= 10;
 
             // TUNER only: B/X = RPM +/-5
             boolean fineUp = gamepad1.bWasPressed(), fineDown = gamepad1.xWasPressed();
@@ -189,21 +204,27 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
                 if (r3 && !lastR3) gatePos = GATE_OPEN;
             }
 
+            // Battery voltage is read once per spin-up, before the motors load it
+            boolean spin = gamepad1.right_trigger > 0.2;
+            if (spin && !lastSpin) spinVolts = battery.getVoltage();
+
+            // Each calibration shot's RPM at that voltage
+            double wallRpm = wallRpm(spinVolts);
+            double closeRpm = closeRpm(spinVolts);
+            double closestRpm = closestRpm(spinVolts);
+
             // Automatic RPM and hood from the distance to the goal
             double distance = Math.hypot(goal.x() - pose.x(), goal.y() - pose.y());
-            targetRpm = fitByDistance(distance, WALL_SHOT_RPM, CLOSE_SHOT_RPM, CLOSEST_SHOT_RPM) + rpmTrim;
+            targetRpm = fitByDistance(distance, wallRpm, closeRpm, closestRpm) + rpmTrim;
             hoodPos = Range.clip(
                     fitByDistance(distance, WALL_SHOT_HOOD, CLOSE_SHOT_HOOD, CLOSEST_SHOT_HOOD) + hoodTrim,
                     HOOD_MIN, HOOD_MAX);
 
             // Flywheel
             shooter.setKp(kp);
-            boolean spin = gamepad1.right_trigger > 0.2;
             targetRpm = Range.clip(targetRpm, 200, 6000);
-            if (spin && !lastSpin) spinVolts = battery.getVoltage(); // read before the motors load it
-            double compensatedRpm = (targetRpm * voltageScale(spinVolts)) ;
             // The shooter applies its own voltage scale, so divide it out here
-            shooter.setManualTargetRpm(compensatedRpm / VoltageCompensation.rpmScale(shooter.getVoltage()));
+            shooter.setManualTargetRpm(targetRpm / VoltageCompensation.rpmScale(shooter.getVoltage()));
             if (spin != lastSpin) {
                 shooter.setSpinning(spin).schedule();
                 lastSpin = spin;
@@ -264,7 +285,8 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
             telemetry.addData("Turret", "%.1f deg, servo %.3f", turret.getTargetDeg(), turret.getServoPosition());
             telemetry.addData("Trim", "%+.0f RPM, %+.3f hood", rpmTrim, hoodTrim);
             telemetry.addData("Spin-up voltage", "%.2f V", spinVolts);
-            telemetry.addData("Compensated RPM", "%.0f", compensatedRpm);
+            telemetry.addData("RPM at this voltage", "wall %.0f / close %.0f / closest %.0f",
+                    wallRpm, closeRpm, closestRpm);
             telemetry.addData("RPM error", "%.0f", shooter.getTargetRpm() - shooter.getCurrentRpm());
             telemetry.addData("Hood assist", "%+.3f", hoodAssist);
             telemetry.addData("Current RPM", "%.0f", shooter.getCurrentRpm());
