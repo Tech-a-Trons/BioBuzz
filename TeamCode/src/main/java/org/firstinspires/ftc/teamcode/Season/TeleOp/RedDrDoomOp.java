@@ -28,7 +28,7 @@ public class RedDrDoomOp extends LinearOpMode {
 
     private static final double KP = 0.000164;
     private static final double HOOD_MIN = 0.09, HOOD_MAX = 0.29;
-    private static final double GATE_OPEN = 0.0, GATE_CLOSED = 0.25;
+    private static final double GATE_OPEN = 0.40, GATE_CLOSED = 0.2;
 
     private static final Pose START_RED = new Pose(55.0, 8.0, Math.toRadians(90));
     private static final double HALF = 8.0, FIELD = 141.5; // HALF = robot center to bumper
@@ -107,12 +107,12 @@ public class RedDrDoomOp extends LinearOpMode {
             turret.update();
 
             // Intake and gate
-            if (gamepad1.a) { intakePower = 1; transferPower = 1; feedPending = false; }
-            if (gamepad1.x) { intakePower = 0; transferPower = -1; }
-            if (gamepad1.b) { intakePower = -1; transferPower = 1; }
+            if (gamepad1.a) { intakePower = 1; transferPower = -1; feedPending = false; }
+            if (gamepad1.x) { intakePower = 0; transferPower = 1; }
+            if (gamepad1.b) { intakePower = -1; transferPower = -1; }
             if (gamepad1.rightBumperWasPressed()) {
                 intakePower = 1;
-                transferPower = -0.8;
+                transferPower = 0.8;
                 gatePos = GATE_CLOSED;
             }
             if (gamepad1.leftBumperWasPressed()) {
@@ -157,7 +157,7 @@ public class RedDrDoomOp extends LinearOpMode {
             }
             if (feedPending && feedTimer.milliseconds() >= 250) {
                 intakePower = 1;
-                transferPower = -1;
+                transferPower = 1;
                 feedPending = false;
             }
 

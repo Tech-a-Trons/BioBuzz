@@ -26,8 +26,8 @@ import dev.nextftc.robot.Mechanism;
  */
 public class BioBuzzFlywheelShooter implements Mechanism {
     public static double kS = 0.1; // Base power to overcome static friction; tune for flywheel startup
-    public static double kV = 0.000025; // Feedforward power per target degree/second; starting value to retune
-    public static double kP = 0.000089; // Feedback power per degree/second of velocity error
+    public static double kV = 0.000028; // Feedforward power per target degree/second; starting value to retune
+    public static double kP = 0.00024; // Feedback power per degree/second of velocity error
 
     public void setKp(double kp) { kP = kp; }
     public void setKv(double kv) { kV = kv; }
@@ -45,6 +45,7 @@ public class BioBuzzFlywheelShooter implements Mechanism {
     private static final double DEG_PER_SEC_PER_RPM = 6.0; // Convert motor encoder degrees/second to RPM
     private static final ShotLUT DEFAULT_SHOT_LUT = ShotLUT.createBioBuzzDefaultTable();
 
+    private static final double TICKS_PER_REV = 28.0; // bare motor encoder
     private static final double VELOCITY_SCALE = 1.0; // Scale encoder velocity if the encoder reports a geared value
     private static final double LEFT_SIGN = -1; // Direction sign for left outtake motor
     private static final double RIGHT_SIGN = -1; // Direction sign for right outtake motor
@@ -176,12 +177,9 @@ public class BioBuzzFlywheelShooter implements Mechanism {
     public void update(BioBuzzFireControl.Solution providedSolution) {
         if (motorLeft == null && motorRight == null) return;
 
-        double velocityDegPerSec;
-        if (motorRight != null) {
-            velocityDegPerSec = motorRight.getVelocity(AngleUnit.DEGREES);
-        } else {
-            velocityDegPerSec = motorLeft.getVelocity(AngleUnit.DEGREES);
-        }
+        // The right motor has the encoder. Read raw ticks so the robot config can't rescale it.
+        DcMotorEx encoderMotor = motorRight != null ? motorRight : motorLeft;
+        double velocityDegPerSec = encoderMotor.getVelocity() * 360.0 / TICKS_PER_REV;
 
         rawDegPerSec = velocityDegPerSec * VELOCITY_SCALE;
         double currentDegPerSec = Math.abs(rawDegPerSec);
@@ -225,8 +223,7 @@ public class BioBuzzFlywheelShooter implements Mechanism {
         }
 
         updateBatteryVoltage();
-        targetRpm = Range.clip(calculatedRpm * 1,//VoltageCompensation.rpmScale(voltage),
-                ABS_MIN_RPM, ABS_MAX_RPM);
+        targetRpm = Range.clip(calculatedRpm, ABS_MIN_RPM, ABS_MAX_RPM);
 
         // The encoder closes the speed loop.
         double targetDegPerSec = targetRpm * DEG_PER_SEC_PER_RPM;

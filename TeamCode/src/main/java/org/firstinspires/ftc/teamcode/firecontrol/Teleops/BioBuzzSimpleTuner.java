@@ -5,6 +5,7 @@ import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
 import com.qualcomm.robotcore.util.ElapsedTime;
@@ -38,7 +39,7 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
     private static final double MAX_HOOD_ASSIST = 0.03;
     private static final double SETTLED_ERROR_RPM = 0;        // target minus current on a good, settled shot
 
-    private static final double GATE_OPEN = 0.0, GATE_CLOSED = 0.25;
+    private static final double GATE_OPEN = 0.0, GATE_CLOSED = 0.15;
 
     private static final Pose START_RED = new Pose(55.0, 8.0, Math.toRadians(90));
     private static final double HALF = 8.0, FIELD = 141.5; // HALF = robot center to bumper
@@ -86,6 +87,7 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
 
         DcMotor intake = hardwareMap.tryGet(DcMotor.class, "intake");
         DcMotor transfer = hardwareMap.tryGet(DcMotor.class, "transfer");
+
         Servo gate = hardwareMap.tryGet(Servo.class, "gate");
         Servo hood = hardwareMap.tryGet(Servo.class, "hood");
         BioBuzzTurret turret = new BioBuzzTurret();
@@ -119,6 +121,7 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
         waitForStart();
 
         while (opModeIsActive()) {
+            transfer.setDirection(DcMotorSimple.Direction.REVERSE);
             follower.update();
             Pose pose = follower.pose();
 

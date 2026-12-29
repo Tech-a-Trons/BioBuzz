@@ -109,7 +109,7 @@ public class TIOp extends LinearOpMode {
 //            }
             if (gamepad1.a) {
                 intake.setPower(-1);
-                transfer.setPower(1);
+                transfer.setPower(-1);
             }
             if (gamepad1.left_bumper) {
                 //outtakeLeft.setPower(-0.01);
@@ -119,7 +119,7 @@ public class TIOp extends LinearOpMode {
                 feedPending = false;
             }
             if (gamepad1.right_bumper) {
-                transfer.setPower(-0.8);
+                transfer.setPower(0.8);
                 //gate.setPosition(0.22);
                 intake.setPower(1);
             }
@@ -133,7 +133,7 @@ public class TIOp extends LinearOpMode {
                 feedPending = true;
             }
             if (feedPending && gateTimer.seconds() >= GATE_FEED_DELAY_SEC) {
-                transfer.setPower(-1);
+                transfer.setPower(1);
                 intake.setPower(1);
                 feedPending = false;
             }
