@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.Season.Auto;
+package org.firstinspires.ftc.teamcode.Season.Auto.Comp1;
 
 import static com.pedropathing.api.Paths.curve;
 import static com.pedropathing.api.Paths.line;
@@ -17,7 +17,6 @@ import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 
 import org.firstinspires.ftc.teamcode.Season.Auto.pedro.Constants;
-import org.firstinspires.ftc.teamcode.Season.Subsystems.BaseSubsystemExamples.Simplenextrobot;
 import org.firstinspires.ftc.teamcode.Season.Subsystems.TuffBot.Robot.ProtoBot;
 
 import dev.nextftc.robot.Telemetry;

@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.Season.Auto;
+package org.firstinspires.ftc.teamcode.Season.Auto.Comp1;
 
 import static com.pedropathing.ivy.Scheduler.schedule;
 import static com.pedropathing.ivy.commands.Commands.waitMs;
@@ -22,9 +22,9 @@ import dev.nextftc.robot.opmode.NextAutonomous;
 import dev.nextftc.robot.opmode.NextOpMode;
 
 @NextAutonomous
-public class SoloBluePark extends NextOpMode {
+public class SoloBlue extends NextOpMode {
     ProtoBot robot;
-    public SoloBluePark(ProtoBot robot) { super(robot); this.robot = robot; }
+    public SoloBlue(ProtoBot robot) { super(robot); this.robot = robot; }
 
     Follower follower;
 
@@ -100,7 +100,7 @@ public class SoloBluePark extends NextOpMode {
         return Paths.line(point8, point9).constant(point9);
     }
     public Path path10() {
-        return Paths.line(point4, point10).constant(point10);
+        return Paths.line(point9, point10).constant(point10);
     }
 
     public Path path11() {
@@ -128,7 +128,6 @@ public class SoloBluePark extends NextOpMode {
     public Path jig2() {
         return Paths.line(jig, jig2).constant(jig2);
     }
-    public Path park() { return Paths.line(point7,point11).constant(point11); }
 
     Command gardenw() { return waitMs(500); }
     Command flowerw() { return waitMs(450); }
@@ -170,6 +169,34 @@ public class SoloBluePark extends NextOpMode {
                 gardenw(),
                 robot.intakeTransfer.stop(),
                 follow(follower, path4()),
+                parallel(robot.shooter.setSpinning(true),
+                        robot.hoodGate.openGate()),
+                quick(),
+                robot.intakeTransfer.feed(),
+                shooter(),
+                parallel(robot.shooter.setSpinning(false),
+                        robot.hoodGate.closeGate(),
+                        robot.intakeTransfer.stop()
+                ),
+                follow(follower, path5()),
+                robot.intakeTransfer.feedSlow(), 
+                follow(follower, path6().with(Constants.foresightConfig.maxPathSpeed.at(0.33))),
+                flowerw(),
+                follow(follower, jig1().with(Constants.foresightConfig.maxPathSpeed.at(0.33))),
+                follow(follower, jig2().with(Constants.foresightConfig.maxPathSpeed.at(0.35))),
+                follow(follower, path7().with(Constants.foresightConfig.maxPathSpeed.at(0.5))),
+                robot.intakeTransfer.stop(),
+                follow(follower, path8()),
+                follow(follower,path9()),
+                parallel(robot.shooter.setSpinning(true),
+                        robot.hoodGate.openGate()),
+                quick(),
+                robot.intakeTransfer.feed(),
+                shooter(),
+                parallel(robot.shooter.setSpinning(false),
+                        robot.hoodGate.closeGate(),
+                        robot.intakeTransfer.stop()
+                ),
                 follow(follower,path10()),
                 follow(follower,path11())
         );

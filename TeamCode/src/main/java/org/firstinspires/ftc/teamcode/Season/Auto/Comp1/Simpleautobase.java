@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.Season.Auto;
+package org.firstinspires.ftc.teamcode.Season.Auto.Comp1;
 
 import com.pedropathing.api.PoseFactory;
 import com.pedropathing.follower.Follower;
