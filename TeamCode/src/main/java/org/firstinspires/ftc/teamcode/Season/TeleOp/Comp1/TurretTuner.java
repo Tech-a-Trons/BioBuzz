@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.Season.TeleOp;
+package org.firstinspires.ftc.teamcode.Season.TeleOp.Comp1;
 
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
@@ -11,20 +11,22 @@ import com.qualcomm.robotcore.hardware.Servo;
  * Y = jump to 0, A = jump to 1
  * Write down the "commanded" value when the ramp is where you want it.
  */
-@TeleOp(name = "RampTuner")
-public class RampTuner extends LinearOpMode {
+@TeleOp(name = "TurretTuner")
+public class TurretTuner extends LinearOpMode {
 
     private static final int COARSE = 5;  // 0.05
     private static final int FINE = 1;    // 0.01
-    private static final int MAX_STEPS = 100; // 100 * 0.01 = 1.0
+    private static final int MAX_STEPS =
+            100; // 100 * 0.01 = 1.0
 
     @Override
     public void runOpMode() throws InterruptedException {
-        Servo rampRight = hardwareMap.get(Servo.class, "rampright");
-        Servo rampLeft = hardwareMap.get(Servo.class, "rampleft");
+        Servo rampLeft = hardwareMap.get(Servo.class, "turretright");
 
-        // Same reverse as Ramp.java. Change both places if you swap which one is reversed.
-        rampLeft.setDirection(Servo.Direction.REVERSE);
+        Servo rampRight = hardwareMap.get(Servo.class, "turretleft");
+        // Keep both servos configured the same so they move in the same direction.
+        rampRight.setDirection(Servo.Direction.FORWARD);
+        rampLeft.setDirection(Servo.Direction.FORWARD);
 
         // Integer hundredths so floating point error never builds up
         int steps = 0;
@@ -64,8 +66,10 @@ public class RampTuner extends LinearOpMode {
             rampLeft.setPosition(position);
 
             telemetry.addData("Ramp Position (commanded)", "%.2f", position);
-            telemetry.addData("rampright (getPosition)", "%.2f", rampRight.getPosition());
-            telemetry.addData("rampleft (getPosition)", "%.2f", rampLeft.getPosition());
+            telemetry.addData("turretright direction", rampRight.getDirection());
+            telemetry.addData("turretright position", "%.2f", rampRight.getPosition());
+            telemetry.addData("turretleft direction", rampLeft.getDirection());
+            telemetry.addData("turretleft position", "%.2f", rampLeft.getPosition());
             telemetry.update();
         }
     }

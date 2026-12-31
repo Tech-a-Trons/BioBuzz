@@ -1,21 +1,16 @@
-package org.firstinspires.ftc.teamcode.Season.TeleOp;
-
-import static com.pedropathing.ivy.commands.Commands.instant;
+package org.firstinspires.ftc.teamcode.Season.TeleOp.Comp1;
 
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.qualcomm.hardware.lynx.LynxModule;
-import com.qualcomm.robotcore.hardware.Gamepad;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-import org.firstinspires.ftc.teamcode.Season.Auto.pedro.Constants;
 import org.firstinspires.ftc.teamcode.Season.Subsystems.TuffBot.Robot.ProtoBot;
 
 import java.util.List;
 
 import dev.nextftc.robot.Telemetry;
 import dev.nextftc.robot.opmode.NextOpMode;
-import dev.nextftc.robot.triggers.CommandGamepad;
 
 public abstract class TurrOp extends NextOpMode {
 

@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.Season.TeleOp;
+package org.firstinspires.ftc.teamcode.Season.TeleOp.Comp1;
 
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
@@ -12,7 +12,6 @@ import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.teamcode.Season.Auto.pedro.Constants;
 import org.firstinspires.ftc.teamcode.Season.Subsystems.TuffBot.Subsystems.comp1.Drivetrain;
-import org.firstinspires.ftc.teamcode.Season.TeleOp.PoseStorage;
 import org.firstinspires.ftc.teamcode.firecontrol.BioBuzzFlywheelShooter;
 import org.firstinspires.ftc.teamcode.firecontrol.BioBuzzGoalSelector;
 import org.firstinspires.ftc.teamcode.firecontrol.BioBuzzTurret;

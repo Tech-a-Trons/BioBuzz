@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.Season.TeleOp;
+package org.firstinspires.ftc.teamcode.Season.TeleOp.Comp1;
 
 import static com.pedropathing.ivy.commands.Commands.instant;
 

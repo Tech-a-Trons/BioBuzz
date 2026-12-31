@@ -15,7 +15,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.Season.Auto.pedro.Constants;
 import org.firstinspires.ftc.teamcode.Season.Subsystems.TuffBot.Robot.ProtoBot;
-import org.firstinspires.ftc.teamcode.Season.TeleOp.PoseStorage;
+import org.firstinspires.ftc.teamcode.Season.TeleOp.Comp1.PoseStorage;
 import org.firstinspires.ftc.teamcode.firecontrol.BioBuzzFireControl;
 import org.firstinspires.ftc.teamcode.firecontrol.BioBuzzGoalSelector;
 import org.firstinspires.ftc.teamcode.firecontrol.BioBuzzTurret;

@@ -13,7 +13,7 @@ import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.teamcode.Season.Auto.pedro.Constants;
 import org.firstinspires.ftc.teamcode.Season.Subsystems.TuffBot.Subsystems.comp1.Drivetrain;
-import org.firstinspires.ftc.teamcode.Season.TeleOp.PoseStorage;
+import org.firstinspires.ftc.teamcode.Season.TeleOp.Comp1.PoseStorage;
 import org.firstinspires.ftc.teamcode.firecontrol.BioBuzzFlywheelShooter;
 import org.firstinspires.ftc.teamcode.firecontrol.BioBuzzGoalSelector;
 import org.firstinspires.ftc.teamcode.firecontrol.BioBuzzTurret;
@@ -26,11 +26,12 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
 
     // Calibration shots: field position, RPM at REF_VOLTS, hood
     // Calibration shots: field position, RPM and battery volts from one sheet reading, hood
-    private static final double WALL_X = 58.0, WALL_Y = 8.0, WALL_SHOT_RPM = 3055, WALL_SHOT_VOLTS = 13.31, WALL_SHOT_HOOD = 0.137;
-    private static final double CLOSE_X = 59.0, CLOSE_Y = 22, CLOSE_SHOT_RPM = 2918, CLOSE_SHOT_VOLTS = 12.83, CLOSE_SHOT_HOOD = 0.091;
-    private static final double CLOSEST_X = 58.16, CLOSEST_Y = 29, CLOSEST_SHOT_RPM = 2545, CLOSEST_SHOT_VOLTS = 12.83, CLOSEST_SHOT_HOOD = 0.045;     private static final double KP = 0.00024;
+    private static final double WALL_X = 58.0, WALL_Y = 8.0, WALL_SHOT_RPM = 3055, WALL_SHOT_VOLTS = 13.31, WALL_SHOT_HOOD = 0.137+0.11;
+    private static final double CLOSE_X = 59.0, CLOSE_Y = 22, CLOSE_SHOT_RPM = 2918, CLOSE_SHOT_VOLTS = 12.83, CLOSE_SHOT_HOOD = 0.091+0.11;
+    private static final double CLOSEST_X = 58.16, CLOSEST_Y = 29, CLOSEST_SHOT_RPM = 2545, CLOSEST_SHOT_VOLTS = 12.83, CLOSEST_SHOT_HOOD = 0.035+0.11;
+    private static final double KP = 0.00024;
     private static final double KP_STEP = 0.00001;
-    private static final double HOOD_MIN = 0.045, HOOD_MAX = 0.29, HOOD_STEP = 0.01;
+    private static final double HOOD_MIN = 0.0, HOOD_MAX = 0.29, HOOD_STEP = 0.01;
 
     // Hood assist: moves the hood while the flywheel is off its target speed
     private static final double HOOD_PER_RPM = 0;             // off until the encoder reads; then try 0.0004
@@ -39,16 +40,32 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
     private static final double SETTLED_ERROR_RPM = 0;        // target minus current on a good, settled shot
 
     private static final double GATE_OPEN = 0.0, GATE_CLOSED = 0.15;
+    private static final double RAMP_DOWN = 0.0, RAMP_UP = 1.0;
+
+    // The ramp cannot be raised inside these: {minX, maxX, minY, maxY}
+    private static final double[][] FLOWER_ZONES = {
+            {0, 29, 34, 61},             // left
+            {34, 61, 112.5, 141.5},      // top
+            {112.5, 141.5, 80.5, 107.5}, // right
+            {80.5, 107.5, 0, 29}         // bottom
+    };
 
     private static final Pose START_RED = new Pose(55.0, 8.0, Math.toRadians(90));
     private static final double HALF = 8.0, FIELD = 141.5; // HALF = robot center to bumper
 
     // Voltage compensation: one straight line per calibration shot, through that shot's
-// sheet reading, with the slope fitted to all of its readings. No voltage limits.
-//   RPM = SHOT_RPM + RPM_PER_VOLT * (volts - SHOT_VOLTS)
+    // sheet reading, with the slope fitted to all of its readings. No voltage limits.
+    //   RPM = SHOT_RPM + RPM_PER_VOLT * (volts - SHOT_VOLTS)
     private static final double WALL_RPM_PER_VOLT = -104.4;    // 3 shots
     private static final double CLOSE_RPM_PER_VOLT = -226.6;   // 4 shots
     private static final double CLOSEST_RPM_PER_VOLT = -547.6; // 2 shots
+
+    private static boolean nearFlower(Pose p) {
+        for (double[] z : FLOWER_ZONES) {
+            if (p.x() >= z[0] && p.x() <= z[1] && p.y() >= z[2] && p.y() <= z[3]) return true;
+        }
+        return false;
+    }
 
     private static double rpmAtVolts(double volts, double shotRpm, double shotVolts, double rpmPerVolt) {
         return shotRpm + rpmPerVolt * (volts - shotVolts);
@@ -99,7 +116,7 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
 
         DcMotor intake = hardwareMap.tryGet(DcMotor.class, "intake");
         DcMotor transfer = hardwareMap.tryGet(DcMotor.class, "transfer");
-
+        Servo ramp = hardwareMap.tryGet(Servo.class, "ramp");
         Servo gate = hardwareMap.tryGet(Servo.class, "gate");
         Servo hood = hardwareMap.tryGet(Servo.class, "hood");
         BioBuzzTurret turret = new BioBuzzTurret();
@@ -117,9 +134,11 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
 
         boolean tuning = true;
         boolean feedPending = false, holdFeed = false, lastSpin = false;
+        boolean rampUp = false;
         double rpmTrim = 0, hoodTrim = 0;
         double kp = KP;
-        double targetRpm = wallRpm(spinVolts);        double hoodPos = WALL_SHOT_HOOD;
+        double targetRpm = wallRpm(spinVolts);
+        double hoodPos = WALL_SHOT_HOOD;
         double intakePower = 0, transferPower = 0, gatePos = GATE_CLOSED;
         ElapsedTime feedTimer = new ElapsedTime();
 
@@ -134,7 +153,7 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
         waitForStart();
 
         while (opModeIsActive()) {
-            transfer.setDirection(DcMotorSimple.Direction.REVERSE);
+            if (transfer != null) transfer.setDirection(DcMotorSimple.Direction.REVERSE);
             follower.update();
             Pose pose = follower.pose();
 
@@ -154,12 +173,18 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
 
             goal.update(pose.y());
             drivetrain.drive(-gamepad1.left_stick_y, gamepad1.left_stick_x, gamepad1.right_stick_x);
-            //turret.update(); // always aiming at the goal, in both modes
+            turret.update(); // always aiming at the goal, in both modes
 
             boolean toggle = gamepad1.touchpad || (gamepad1.start && !gamepad1.a && !gamepad1.b);
             boolean rb = gamepad1.right_bumper, lb = gamepad1.left_bumper;
             boolean y = gamepad1.y, r3 = gamepad1.right_stick_button;
             boolean lt = gamepad1.left_trigger > 0.2;
+
+            // L1: ramp up (blocked near any flower). L3: ramp down (always allowed).
+            boolean inFlowerZone = nearFlower(pose);
+            if (lb && !lastLB && !inFlowerZone) rampUp = true;
+            if (gamepad1.leftStickButtonWasPressed()) rampUp = false;
+            if (ramp != null) ramp.setPosition(rampUp ? RAMP_UP : RAMP_DOWN);
 
             if (toggle && !lastToggle) {
                 tuning = !tuning;
@@ -170,7 +195,7 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
                 gatePos = GATE_CLOSED;
             }
 
-            // Both modes: D-pad up/left = RPM +/-5
+            // Both modes: D-pad up/left = RPM +/-10
             if (gamepad1.dpadUpWasPressed()) rpmTrim += 10;
             if (gamepad1.dpadLeftWasPressed()) rpmTrim -= 10;
 
@@ -217,7 +242,6 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
             // Automatic RPM and hood from the distance to the goal
             double distance = Math.hypot(goal.x() - pose.x(), goal.y() - pose.y());
             targetRpm = fitByDistance(distance, wallRpm, closeRpm, closestRpm) + rpmTrim;
-            // Flat +100 only at the closest spot (or nearer)
             hoodPos = Range.clip(
                     fitByDistance(distance, WALL_SHOT_HOOD, CLOSE_SHOT_HOOD, CLOSEST_SHOT_HOOD) + hoodTrim,
                     HOOD_MIN, HOOD_MAX);
@@ -225,7 +249,7 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
             // Flywheel
             shooter.setKp(kp);
             targetRpm = Range.clip(targetRpm, 200, 6000);
-// Undo the scale the shooter applied last loop, so its final target equals targetRpm
+            // Undo the scale the shooter applied last loop, so its final target equals targetRpm
             double command = targetRpm / shooterScale;
             shooter.setManualTargetRpm(command);
             if (spin != lastSpin) {
@@ -234,7 +258,7 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
             }
             shooter.update();
 
-// Measure what the shooter actually did to the command
+            // Measure what the shooter actually did to the command
             double applied = shooter.getTargetRpm();
             if (spin && applied > 0) shooterScale = Range.clip(applied / command, 0.8, 1.2);
             leds.update();
@@ -281,6 +305,7 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
             if (hood != null) hood.setPosition(hoodPos);
 
             telemetry.addData("Mode", tuning ? "TUNER" : "TELEOP");
+            telemetry.addData("Ramp", "%s%s", rampUp ? "UP" : "DOWN", inFlowerZone ? " (flower zone)" : "");
             telemetry.addData("Target RPM", "%.0f", targetRpm);
             for (String name : new String[]{"outtakeleft", "outtakeright"}) {
                 DcMotor m = hardwareMap.tryGet(DcMotor.class, name);
@@ -313,7 +338,7 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
                     shooter.getTargetRpm() - shooter.getCurrentRpm(),
                     0.05 * shooter.getTargetRpm());
             telemetry.addData("Asked vs final", "%.0f / %.0f", targetRpm, shooter.getTargetRpm());
-            telemetry.addLine("D-pad up/left: RPM | down: start reset | right: corner reset | R2: spin | L2: feed");
+            telemetry.addLine("D-pad up/left: RPM | down: start reset | right: corner reset | R2: spin | L2: feed | L1: ramp up | L3: ramp down");
             telemetry.addLine(tuning ? "R1/L1: hood | Y/A: kP | B/X: RPM +/-5" : "A/X/B/Y/R1/L1 as before | R3: gate");
             telemetry.update();
         }
