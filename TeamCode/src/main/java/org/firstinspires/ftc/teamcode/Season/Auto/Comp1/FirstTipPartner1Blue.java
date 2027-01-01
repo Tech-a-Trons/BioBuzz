@@ -1,7 +1,5 @@
-package org.firstinspires.ftc.teamcode.Season.Auto;
+package org.firstinspires.ftc.teamcode.Season.Auto.Comp1;
 
-import static com.pedropathing.api.Paths.curve;
-import static com.pedropathing.api.Paths.line;
 import static com.pedropathing.ivy.Scheduler.schedule;
 import static com.pedropathing.ivy.commands.Commands.waitMs;
 import static com.pedropathing.ivy.groups.Groups.parallel;
@@ -23,27 +21,38 @@ import dev.nextftc.robot.Telemetry;
 import dev.nextftc.robot.opmode.NextAutonomous;
 import dev.nextftc.robot.opmode.NextOpMode;
 
-@NextAutonomous (name = "Red 1st Tip Partner 1")
-public class FirstTipPartner1 extends NextOpMode {
+@NextAutonomous (name = "Blue 1st Tip Partner 1")
+public class FirstTipPartner1Blue extends NextOpMode {
     ProtoBot robot;
-    public FirstTipPartner1(ProtoBot robot) { super(robot); this.robot = robot; }
+    public FirstTipPartner1Blue(ProtoBot robot) { super(robot); this.robot = robot; }
 
-    //Calls follower
     Follower follower;
 
-    //Sets all of the points that the robot needs to go to
     private final PoseFactory poseFactory = PoseFactory.degrees();
-    private final Pose special = poseFactory.of(16.72, 5.09, 185);
 
-    private final Pose start = poseFactory.of(56, 8, 90);
-    private final Pose path1 = poseFactory.of(55.68, 23.79, 90);
-    private final Pose point2Start = poseFactory.of(55.68, 23.79, 90);
-    private final Pose point2 = poseFactory.of(56.18, 7.88, 180);
-    private final Pose point3 = poseFactory.of(8.64, 4.59, 185);
-    private final Pose point4Start = poseFactory.of(8.64, 4.59, 180);
-    private final Pose point4 = poseFactory.of(56.15, 127.62, 270);
-    private final Pose point4Control1 = poseFactory.of(67.43, 2.81, 0);
-    private final Pose point5 = poseFactory.of(6.43, 118.3423, 270);
+    // Field is 180° rotationally symmetric (not a left/right mirror).
+    // (x, y, h) -> (W - x - X_OFF, W - y - Y_OFF, h + 180); same constants as SoloBlue.
+    private static final double FIELD_SIZE = 144;
+    private static final double X_OFF = 2;
+    private static final double Y_OFF = 3;
+
+    private Pose rotate(double x, double y, double headingDeg) {
+        double h = ((headingDeg + 180) % 360 + 360) % 360;
+        return poseFactory.of(FIELD_SIZE - x - X_OFF, FIELD_SIZE - y - Y_OFF, h);
+    }
+
+    // ---- Red coordinates, rotated 180° ----
+    private final Pose special = rotate(16.72, 5.09, 185);
+
+    private final Pose start = rotate(56, 8, 90);
+    private final Pose path1 = rotate(55.68, 23.79, 90);
+    private final Pose point2Start = rotate(55.68, 23.79, 90);
+    private final Pose point2 = rotate(56.18, 7.88, 180);
+    private final Pose point3 = rotate(8.64, 4.59, 185);
+    private final Pose point4Start = rotate(8.64, 4.59, 180);
+    private final Pose point4 = rotate(56.15, 127.62, 270);
+    private final Pose point4Control1 = rotate(67.43, 2.81, 0);
+    private final Pose point5 = rotate(6.43, 118.3423, 270);
 
     public Path path1() {
         return Paths.line(start, path1).constant(path1);
@@ -64,6 +73,7 @@ public class FirstTipPartner1 extends NextOpMode {
     public Path path5() {
         return Paths.line(point4, point5).constant(point5);
     }
+
     public Path special() {
         return Paths.line(point3, special).constant(special);
     }
@@ -72,15 +82,13 @@ public class FirstTipPartner1 extends NextOpMode {
         return Paths.line(special, point3).constant(point3);
     }
 
-    Command gardenw() {return waitMs(500);}
-    Command flowerw() {return waitMs(450);}
-    Command shooter() {return waitMs(1000);}
-    Command quick() {return waitMs(600);}
+    Command gardenw() { return waitMs(500); }
+    Command flowerw() { return waitMs(450); }
+    Command shooter() { return waitMs(1000); }
+    Command quick()   { return waitMs(600); }
 
-    //Sequentially calls all of the paths
-    private Command autoRoutine() {
+    private Command shootSequence() {
         return sequential(
-//                robot.flowerRamp.up(),
                 parallel(robot.shooter.setSpinning(true),
                         robot.hoodGate.openGate()),
                 quick(),
@@ -88,8 +96,14 @@ public class FirstTipPartner1 extends NextOpMode {
                 shooter(),
                 parallel(robot.shooter.setSpinning(false),
                         robot.hoodGate.closeGate(),
-                        robot.intakeTransfer.stop()
-                ),
+                        robot.intakeTransfer.stop())
+        );
+    }
+
+    private Command autoRoutine() {
+        return sequential(
+//                robot.flowerRamp.up(),
+                shootSequence(),
                 follow(follower, path1()),
                 robot.intakeTransfer.feedSlow(),
                 follow(follower, path3().with(Constants.foresightConfig.maxPathSpeed.at(.35))),
@@ -99,49 +113,32 @@ public class FirstTipPartner1 extends NextOpMode {
                 gardenw(),
                 robot.intakeTransfer.stop(),
                 follow(follower, path4()),
-                parallel(robot.shooter.setSpinning(true),
-                        robot.hoodGate.openGate()),
-                quick(),
-                robot.intakeTransfer.feed(),
-                shooter(),
-                parallel(robot.shooter.setSpinning(false),
-                        robot.hoodGate.closeGate(),
-                        robot.intakeTransfer.stop()
-                ),
+                shootSequence(),
                 follow(follower, path5())
         );
     }
 
-    //Runs periodically in init
     @Override
     public void disabledPeriodic() {
         Telemetry.log("Status", "Init");
-
-        //Sets up the scheduler and calls in the Constants
         Scheduler.reset();
 
         follower = Constants.create(hardwareMap);
         follower.setPose(start);
         follower.update();
 
-        robot.init(hardwareMap,follower,"RED");
+        robot.init(hardwareMap, follower, "BLUE");
     }
 
-    //Runs once at start
     @Override
     public void start() {
         Telemetry.log("Status", "Start");
-
-        //Makes the auto start when play button is pressed
         schedule(autoRoutine());
     }
 
-    //Runs periodically through the game
     @Override
     public void periodic() {
         Telemetry.log("Status", "Running");
-
-        //Starts follower and auto path
         follower.update();
         Scheduler.execute();
 
@@ -152,7 +149,6 @@ public class FirstTipPartner1 extends NextOpMode {
         telemetry.update();
     }
 
-    //Runs once at stop
     @Override
     public void end() {
         Telemetry.log("Status", "End");
