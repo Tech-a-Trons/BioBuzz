@@ -29,7 +29,7 @@ public abstract class BioBuzzTeleOpBase extends LinearOpMode {
     private static final double KP = 0.00024;
     private static final double HOOD_MIN = 0.0, HOOD_MAX = 0.29;
     private static final double GATE_OPEN = 0.0, GATE_CLOSED = 0.15;
-    private static final double RAMP_DOWN = 0.0, RAMP_UP = 1.0;
+    private static final double RAMP_DOWN = 0.05, RAMP_UP = 1.0;
     private static final double HALF = 8.0, FIELD = 141.5;
 
     // {minX, maxX, minY, maxY}
