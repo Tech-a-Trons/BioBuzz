@@ -26,10 +26,11 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
 
     // Calibration shots: field position, RPM at REF_VOLTS, hood
     // Calibration shots: field position, RPM and battery volts from one sheet reading, hood
-    private static final double WALL_X = 58.0, WALL_Y = 8.0, WALL_SHOT_RPM = 3055, WALL_SHOT_VOLTS = 13.31, WALL_SHOT_HOOD = 0.137+0.11;
-    private static final double CLOSE_X = 59.0, CLOSE_Y = 22, CLOSE_SHOT_RPM = 3154, CLOSE_SHOT_VOLTS = 12.36, CLOSE_SHOT_HOOD = 0.091+0.11;
-    private static final double CLOSEST_X = 58.16, CLOSEST_Y = 29, CLOSEST_SHOT_RPM = 3115, CLOSEST_SHOT_VOLTS = 12.18, CLOSEST_SHOT_HOOD = 0.035+0.11;
+    private static final double WALL_X = 58.0, WALL_Y = 8.0, WALL_SHOT_RPM = 3055, WALL_SHOT_VOLTS = 13.31, WALL_SHOT_HOOD = 0.137;
+    private static final double CLOSE_X = 59.0, CLOSE_Y = 22, CLOSE_SHOT_RPM = 3154, CLOSE_SHOT_VOLTS = 12.36, CLOSE_SHOT_HOOD = 0.091;
+    private static final double CLOSEST_X = 58.16, CLOSEST_Y = 29, CLOSEST_SHOT_RPM = 3115, CLOSEST_SHOT_VOLTS = 12.18, CLOSEST_SHOT_HOOD = 0.035;
     private static final double KP = 0.00024;
+    private static final double RPM_GAIN = 0; //320
     private static final double KP_STEP = 0.00001;
     private static final double HOOD_MIN = 0.0, HOOD_MAX = 0.29, HOOD_STEP = 0.01;
 
@@ -59,6 +60,7 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
     private static final double WALL_RPM_PER_VOLT = -104.4;    // 3 shots
     private static final double CLOSE_RPM_PER_VOLT = -111.9;   // 9 shots
     private static final double CLOSEST_RPM_PER_VOLT = -261.2; // 8 shots
+    private static final boolean VOLTAGE_COMP = true; // set true to restore
 
     private static boolean nearFlower(Pose p) {
         for (double[] z : FLOWER_ZONES) {
@@ -68,7 +70,8 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
     }
 
     private static double rpmAtVolts(double volts, double shotRpm, double shotVolts, double rpmPerVolt) {
-        return shotRpm + rpmPerVolt * (volts - shotVolts);
+        if (!VOLTAGE_COMP) return shotRpm + RPM_GAIN;
+        return shotRpm + RPM_GAIN + rpmPerVolt * (volts - shotVolts);
     }
 
     private static double wallRpm(double volts) {
