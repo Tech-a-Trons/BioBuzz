@@ -63,6 +63,8 @@ public class RedQual2Solo extends NextOpMode {
     private final Pose point2 = poseFactory.of(45.2917, 119.4011, 90);
     private final Pose point2Control1 = poseFactory.of(14.9951, 106.8926, 0);
     private final Pose point3 = poseFactory.of(45.2559, 131.8521, 90);
+    private final Pose point4 = poseFactory.of(45.2711, 118.8628, 90);
+    private final Pose point5 = poseFactory.of(15.1779, 118.4474, 90);
 
     public Path path1() {
         return Paths.line(start, path1).linear(start, path1);
@@ -74,6 +76,14 @@ public class RedQual2Solo extends NextOpMode {
 
     public Path path3() {
         return Paths.line(point2, point3).constant(point3);
+    }
+
+    public Path path4() {
+        return Paths.line(point3, point4).constant(point4);
+    }
+
+    public Path path5() {
+        return Paths.line(point4, point5).constant(point5);
     }
 
     // ================= Commands you can call in autoRoutine =================
@@ -205,18 +215,19 @@ public class RedQual2Solo extends NextOpMode {
     private Command autoRoutine() {
         return sequential(
                 rampUp(),
-                //shoot()//,                  // preload, robot still
-                shootd(),
+                shoot(),                  // preload, robot still
+                //shootd(),
                 intake(),
                 follow(follower, path1()),
-                repel(), //temp
+                //repel(), //temp
                 stopIntake(),
                 follow(follower, path2()),
-                shootd(),
+                //shootd(),
+                shoot(),
 // ramp down here
                 intake(),
                 stopIntake(),
-shootd()
+shoot()
 
 //                intake(),
 //                follow(follower, path1()),
