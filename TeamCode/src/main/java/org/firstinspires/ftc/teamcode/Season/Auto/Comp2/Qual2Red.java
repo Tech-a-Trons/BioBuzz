@@ -41,6 +41,12 @@ public class Qual2Red extends NextOpMode {
     private static final double PULSE_TOTAL_MS = 100;
     private static final double GATE_PULSE_MS = 100;
 
+    // ---------------- Shot tuning (CHANGE THESE) ----------------
+    // RPM trim: + shoots farther. Hood trim: + is a flatter shot, - is a higher arc.
+    private static final double SHOT1_RPM_TRIM = 0, SHOT1_HOOD_TRIM = 0;      // preload
+    private static final double SHOT2_RPM_TRIM = 250, SHOT2_HOOD_TRIM = 0.03;   // after garden
+    private static final double SHOT3_RPM_TRIM = 0, SHOT3_HOOD_TRIM = 0.03;   // after flower
+
     // ---------------- Hardware and state ----------------
     private Follower follower;
     private BioBuzzCommon common;
@@ -58,7 +64,7 @@ public class Qual2Red extends NextOpMode {
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
     private final Pose start = poseFactory.of(31, 8, 180);
-    private final Pose garden = poseFactory.of(8.6416, 4.5901, 185);
+    private final Pose garden = poseFactory.of(9, 4.5901, 185);
     private final Pose special = poseFactory.of(16.72, 5.09, 185);
     private final Pose point4Start = poseFactory.of(8.6416, 4.5901, 180);
     private final Pose point4 = poseFactory.of(48.7, 129, 270);
@@ -95,9 +101,13 @@ public class Qual2Red extends NextOpMode {
     // ---------------- Commands ----------------
 
     /** Spin up, wait for speed, open gate, feed, then close and stop. */
-    private Command shoot() {
+    private Command shoot(double rpmTrim, double hoodTrim) {
         return sequential(
-                instant(() -> common.startSpin()),
+                instant(() -> {
+                    common.rpmTrim = rpmTrim;
+                    common.hoodTrim = hoodTrim;
+                    common.startSpin();
+                }),
                 race(waitUntil(() -> common.shooterReady() && canFeed()), waitMs(SPINUP_TIMEOUT_MS)),
                 instant(() -> {
                     if (canFeed()) gatePos = GATE_OPEN;
@@ -187,32 +197,32 @@ public class Qual2Red extends NextOpMode {
     private Command autoRoutine() {
         return sequential(
                 // Preload, from the start position
-                shoot(),
+                shoot(SHOT1_RPM_TRIM, SHOT1_HOOD_TRIM),
                 toggleUpperCell(),
 
                 // Garden
                 intake(),
-                follow(follower, toGarden().with(Constants.foresightConfig.maxPathSpeed.at(.55))),
+                follow(follower, toGarden().with(Constants.foresightConfig.maxPathSpeed.at(.75))),
                 waitMs(1500),
-                follow(follower, special().with(Constants.foresightConfig.maxPathSpeed.at(.5))),
-                follow(follower, special2().with(Constants.foresightConfig.maxPathSpeed.at(.5))),
+                follow(follower, special().with(Constants.foresightConfig.maxPathSpeed.at(.7))),
+                follow(follower, special2().with(Constants.foresightConfig.maxPathSpeed.at(.7))),
                 waitMs(500),
                 stopIntake(),
                 follow(follower, path4()),
-                shoot(),
+                shoot(SHOT2_RPM_TRIM, SHOT2_HOOD_TRIM),
 
                 // Flower
                 follow(follower, path5()),
                 intake(),
-                follow(follower, path6().with(Constants.foresightConfig.maxPathSpeed.at(0.33))),
+                follow(follower, path6().with(Constants.foresightConfig.maxPathSpeed.at(1.0))),
                 waitMs(700),
-                follow(follower, jig1().with(Constants.foresightConfig.maxPathSpeed.at(0.33))),
-                follow(follower, jig2().with(Constants.foresightConfig.maxPathSpeed.at(0.35))),
-                follow(follower, path7().with(Constants.foresightConfig.maxPathSpeed.at(0.5))),
+                follow(follower, jig1().with(Constants.foresightConfig.maxPathSpeed.at(1.0))),
+                follow(follower, jig2().with(Constants.foresightConfig.maxPathSpeed.at(1.0))),
+                follow(follower, path7().with(Constants.foresightConfig.maxPathSpeed.at(1.0))),
                 stopIntake(),
                 follow(follower, path8()),
                 follow(follower, path9()),
-                shoot(),
+                shoot(SHOT3_RPM_TRIM, SHOT3_HOOD_TRIM),
 
                 // Park
                 follow(follower, path10()),

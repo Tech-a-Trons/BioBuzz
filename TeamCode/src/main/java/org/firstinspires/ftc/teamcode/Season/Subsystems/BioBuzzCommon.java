@@ -20,9 +20,9 @@ public class BioBuzzCommon {
 
     // ---------------- Shooter calibration (red side) ----------------
     // Calibration shots: field position, RPM and battery volts from one sheet reading, hood
-    public static final double WALL_X = 58.0, WALL_Y = 8.0, WALL_SHOT_RPM = 3055, WALL_SHOT_VOLTS = 13.31, WALL_SHOT_HOOD = 0.137 + 0.11;
-    public static final double CLOSE_X = 59.0, CLOSE_Y = 22, CLOSE_SHOT_RPM = 3154, CLOSE_SHOT_VOLTS = 12.36, CLOSE_SHOT_HOOD = 0.091 + 0.11;
-    public static final double CLOSEST_X = 58.16, CLOSEST_Y = 29, CLOSEST_SHOT_RPM = 3115, CLOSEST_SHOT_VOLTS = 12.18, CLOSEST_SHOT_HOOD = 0.035 + 0.11;
+    public static final double WALL_X = 58.0, WALL_Y = 8.0, WALL_SHOT_RPM = 3055+270, WALL_SHOT_VOLTS = 13.31, WALL_SHOT_HOOD = 0.137 - 0.06 + 0.13;
+    public static final double CLOSE_X = 59.0, CLOSE_Y = 22, CLOSE_SHOT_RPM = 3154+270, CLOSE_SHOT_VOLTS = 12.36, CLOSE_SHOT_HOOD = 0.091 - 0.06 + 0.09;
+    public static final double CLOSEST_X = 58.16, CLOSEST_Y = 29, CLOSEST_SHOT_RPM = 3115+270, CLOSEST_SHOT_VOLTS = 12.18, CLOSEST_SHOT_HOOD = 0.035 - 0.06 + 0.09;
 
     // Voltage compensation: RPM = SHOT_RPM + RPM_PER_VOLT * (volts - SHOT_VOLTS)
     public static final double WALL_RPM_PER_VOLT = -104.4;    // 3 shots
@@ -60,6 +60,8 @@ public class BioBuzzCommon {
     private final Servo ramp, gate, hood;
 
     // ---------------- State ----------------
+    /** Per-shot adjustments, set by the OpMode before each shot. */
+    public double rpmTrim = 0, hoodTrim = 0;
     private final double wallDist, closeDist, closestDist;
     private boolean spinRequested = false, lastSpin = false;
     private double spinVolts, shooterScale;
@@ -114,10 +116,10 @@ public class BioBuzzCommon {
                 rpmAtVolts(spinVolts, WALL_SHOT_RPM, WALL_SHOT_VOLTS, WALL_RPM_PER_VOLT),
                 rpmAtVolts(spinVolts, CLOSE_SHOT_RPM, CLOSE_SHOT_VOLTS, CLOSE_RPM_PER_VOLT),
                 rpmAtVolts(spinVolts, CLOSEST_SHOT_RPM, CLOSEST_SHOT_VOLTS, CLOSEST_RPM_PER_VOLT));
-        targetRpm = Range.clip(targetRpm, 200, 6000);
+        targetRpm = Range.clip(targetRpm + rpmTrim, 200, 6000);
 
         double hoodPos = Range.clip(
-                fitByDistance(distance, WALL_SHOT_HOOD, CLOSE_SHOT_HOOD, CLOSEST_SHOT_HOOD),
+                fitByDistance(distance, WALL_SHOT_HOOD, CLOSE_SHOT_HOOD, CLOSEST_SHOT_HOOD) + hoodTrim,
                 HOOD_MIN, HOOD_MAX);
 
         shooter.setKp(KP);
@@ -175,7 +177,6 @@ public class BioBuzzCommon {
         if (gate != null) gate.setPosition(gatePos);
         if (ramp != null) ramp.setPosition(rampUp ? RAMP_UP : RAMP_DOWN);
     }
-
 
     /** Stops the flywheel and feed motors and closes the gate. The ramp stays put. */
     public void stop() {
