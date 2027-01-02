@@ -22,9 +22,9 @@ import org.firstinspires.ftc.teamcode.firecontrol.VoltageCompensation;
 
 public abstract class BioBuzzTeleOpBase extends LinearOpMode {
     // Calibration shots (measured on the red side)
-    private static final double WALL_X = 58.0, WALL_Y = 8.0, WALL_RPM = 3055, WALL_VOLTS = 13.31, WALL_HOOD = 0.137+0.11, WALL_SLOPE = -104.4;
-    private static final double CLOSE_X = 59.0, CLOSE_Y = 22, CLOSE_RPM = 2918, CLOSE_VOLTS = 12.83, CLOSE_HOOD = 0.091+0.11, CLOSE_SLOPE = -226.6;
-    private static final double NEAR_X = 58.16, NEAR_Y = 29, NEAR_RPM = 2545, NEAR_VOLTS = 12.83, NEAR_HOOD = 0.035+0.11, NEAR_SLOPE = -547.6;
+    private static final double WALL_X = 58.0, WALL_Y = 8.0, WALL_RPM = 3055, WALL_VOLTS = 13.31, WALL_HOOD = 0.137+-0.06+0.13, WALL_SLOPE = -104.4;
+    private static final double CLOSE_X = 59.0, CLOSE_Y = 22, CLOSE_RPM = 3154, CLOSE_VOLTS = 12.36, CLOSE_HOOD = 0.091-0.06+0.09, CLOSE_SLOPE = -111.9;
+    private static final double NEAR_X = 58.16, NEAR_Y = 29, NEAR_RPM = 3115, NEAR_VOLTS = 12.18, NEAR_HOOD = 0.035-0.06+0.09, NEAR_SLOPE = -261.2;
 
     private static final double KP = 0.00024;
     private static final double HOOD_MIN = 0.0, HOOD_MAX = 0.29;

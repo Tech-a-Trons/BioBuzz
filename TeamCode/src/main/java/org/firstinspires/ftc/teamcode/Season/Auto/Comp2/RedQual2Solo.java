@@ -40,7 +40,7 @@ public class RedQual2Solo extends NextOpMode {
     private static final double GATE_DELAY_MS = 250;
     private static final double FEED_MS = 1000;
     private static final double AFTER_CLOSE_MS = 500;
-    private static final double PULSE_TOTAL_MS = 1000; // how long the gate flaps
+    private static final double PULSE_TOTAL_MS = 100; // how long the gate flaps
     private static final double GATE_PULSE_MS = 100;   // time open, then time closed
 
     // ---------------- Hardware and state ----------------
@@ -204,6 +204,7 @@ public class RedQual2Solo extends NextOpMode {
 
     private Command autoRoutine() {
         return sequential(
+                rampUp(),
                 //shoot()//,                  // preload, robot still
                 shootd(),
                 intake(),

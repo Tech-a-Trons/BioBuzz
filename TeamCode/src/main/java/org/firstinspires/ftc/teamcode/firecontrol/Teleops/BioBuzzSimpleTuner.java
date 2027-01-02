@@ -26,9 +26,9 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
 
     // Calibration shots: field position, RPM at REF_VOLTS, hood
     // Calibration shots: field position, RPM and battery volts from one sheet reading, hood
-    private static final double WALL_X = 58.0, WALL_Y = 8.0, WALL_SHOT_RPM = 3055, WALL_SHOT_VOLTS = 13.31, WALL_SHOT_HOOD = 0.137;
-    private static final double CLOSE_X = 59.0, CLOSE_Y = 22, CLOSE_SHOT_RPM = 3154, CLOSE_SHOT_VOLTS = 12.36, CLOSE_SHOT_HOOD = 0.091;
-    private static final double CLOSEST_X = 58.16, CLOSEST_Y = 29, CLOSEST_SHOT_RPM = 3115, CLOSEST_SHOT_VOLTS = 12.18, CLOSEST_SHOT_HOOD = 0.035;
+    private static final double WALL_X = 58.0, WALL_Y = 8.0, WALL_SHOT_RPM = 3055, WALL_SHOT_VOLTS = 13.31, WALL_SHOT_HOOD = 0.137-0.06;
+    private static final double CLOSE_X = 59.0, CLOSE_Y = 22, CLOSE_SHOT_RPM = 3154, CLOSE_SHOT_VOLTS = 12.36, CLOSE_SHOT_HOOD = 0.091-0.06;
+    private static final double CLOSEST_X = 58.16, CLOSEST_Y = 29, CLOSEST_SHOT_RPM = 3115, CLOSEST_SHOT_VOLTS = 12.18, CLOSEST_SHOT_HOOD = 0.035-0.06;
     private static final double KP = 0.00024;
     private static final double RPM_GAIN = 0; //320
     private static final double KP_STEP = 0.00001;
@@ -41,7 +41,7 @@ public class BioBuzzSimpleTuner extends LinearOpMode {
     private static final double SETTLED_ERROR_RPM = 0;        // target minus current on a good, settled shot
 
     private static final double GATE_OPEN = 0.0, GATE_CLOSED = 0.15;
-    private static final double RAMP_DOWN = 0.0, RAMP_UP = 1.0;
+    private static final double RAMP_DOWN = 0.05, RAMP_UP = 1.0;
 
     // The ramp cannot be raised inside these: {minX, maxX, minY, maxY}
     private static final double[][] FLOWER_ZONES = {
